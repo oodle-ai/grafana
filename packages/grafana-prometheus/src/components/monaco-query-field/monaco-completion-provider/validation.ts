@@ -2,6 +2,8 @@
 import { SyntaxNode } from '@lezer/common';
 import { LRParser } from '@lezer/lr';
 
+import { UnknownFunctionIdentifier } from '../../../lezer-promql';
+
 // Although 0 isn't explicitly provided in the @grafana/lezer-logql library as the error node ID, it does appear to be the ID of error nodes within lezer.
 const ErrorId = 0;
 
@@ -26,6 +28,16 @@ interface ParserIssueBoundary {
 interface ParseIssue {
   text: string;
   node: SyntaxNode;
+  // The warning to show, when it depends on the text of the node.
+  message?: string;
+}
+
+/**
+ * The warning for a function name that is neither a PromQL function nor an Oodle function. The query
+ * parses, so that a function the editor does not know yet still works, but the name may be a typo.
+ */
+export function unknownFunctionWarning(name: string): string {
+  return `Unknown function "${name}". Check its name: the query fails if the query engine does not have this function.`;
 }
 
 /**
@@ -97,6 +109,12 @@ function parseQuery(query: string, parser: LRParser) {
         parseErrors.push({ node: node, text: query.substring(node.from, node.to) });
       }
 
+      if (nodeRef.type.id === UnknownFunctionIdentifier) {
+        const node = nodeRef.node;
+        const text = query.substring(node.from, node.to);
+        parseWarnings.push({ node, text, message: unknownFunctionWarning(text) });
+      }
+
       if (nodeRef.type.name === NodeType.SubqueryExpr) {
         const node = nodeRef.node;
         const durations: string[] = [];
@@ -130,7 +148,7 @@ function findIssueBoundary(
     if (issueType === 'error') {
       issue = isEmptyString ? query.substring(errorNode.from, errorNode.to) : parseError.text;
     } else {
-      issue = warningTypes[parseError.node.type.name];
+      issue = parseError.message ?? warningTypes[parseError.node.type.name];
     }
 
     return {
@@ -157,7 +175,7 @@ function findIssueBoundary(
       startColumn: parseError.node.from - startPos + 1,
       endLineNumber: line + 1,
       endColumn: parseError.node.to - startPos + 1,
-      issue: issueType === 'error' ? parseError.text : warningTypes[parseError.node.type.name],
+      issue: issueType === 'error' ? parseError.text : (parseError.message ?? warningTypes[parseError.node.type.name]),
     };
   }
 

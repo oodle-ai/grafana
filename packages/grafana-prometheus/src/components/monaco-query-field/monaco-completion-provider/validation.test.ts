@@ -1,7 +1,7 @@
 // Core Grafana history https://github.com/grafana/grafana/blob/v11.0.0-preview/public/app/plugins/datasource/prometheus/components/monaco-query-field/monaco-completion-provider/validation.test.ts
-import { parser } from '@prometheus-io/lezer-promql';
+import { parser } from '../../../lezer-promql';
 
-import { validateQuery, warningTypes } from './validation';
+import { unknownFunctionWarning, validateQuery, warningTypes } from './validation';
 
 describe('Monaco Query Validation', () => {
   test('Identifies empty queries as valid', () => {
@@ -83,6 +83,26 @@ sum by (job) (
       warnings: [
         { issue: warningTypes.SubqueryExpr, startColumn: 25, endColumn: 65, startLineNumber: 1, endLineNumber: 1 },
         { issue: warningTypes.SubqueryExpr, startColumn: 30, endColumn: 56, startLineNumber: 1, endLineNumber: 1 },
+      ],
+    });
+  });
+
+  test.each([
+    'xrate(http_requests_total[5m])',
+    'sum by (le) (increase_pure(http_requests_total[5m]))',
+    'label_set(up, "env", "prod")',
+    'histogram_share(0.5, sum by (vmrange) (rate(latency_bucket[5m])))',
+    'rate(http_requests_total[5m]) keep_metric_names',
+  ])('Identifies queries with Oodle functions as valid', (query: string) => {
+    expect(validateQuery(query, query, [query], parser)).toEqual({ errors: [], warnings: [] });
+  });
+
+  test('Warns about unknown functions', () => {
+    const query = 'sum(raet(http_requests_total[5m]))';
+    expect(validateQuery(query, query, [query], parser)).toEqual({
+      errors: [],
+      warnings: [
+        { endColumn: 9, endLineNumber: 1, issue: unknownFunctionWarning('raet'), startColumn: 5, startLineNumber: 1 },
       ],
     });
   });

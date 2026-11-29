@@ -4,6 +4,8 @@ import { Grammar } from 'prismjs';
 import { t } from '@grafana/i18n';
 import { CompletionItem } from '@grafana/ui';
 
+import { getOodleFunctions } from './oodle_functions';
+
 export const OPERATORS = ['by', 'group_left', 'group_right', 'ignoring', 'on', 'offset', 'without'];
 export const LOGICAL_OPERATORS = ['or', 'and', 'unless'];
 
@@ -815,6 +817,7 @@ export const getFunctions = () => [
       'Returns the estimated standard variance of observations in a native histogram.'
     ),
   },
+  ...getOodleFunctions(),
 ];
 
 export const promqlGrammar: Grammar = {

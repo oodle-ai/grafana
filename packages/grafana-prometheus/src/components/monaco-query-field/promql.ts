@@ -20,6 +20,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 'use strict';
+
+import { KEEP_METRIC_NAMES, OODLE_FUNCTION_NAMES } from '../../oodle_functions';
+
 // import { languages } from "monaco-editor";
 // noinspection JSUnusedGlobalSymbols
 export const languageConfiguration = {
@@ -143,12 +146,15 @@ const operators = ['+', '-', '*', '/', '%', '^', '==', '!=', '>', '<', '>=', '<=
 // PromQL offset modifier
 // (https://prometheus.io/docs/prometheus/latest/querying/basics/#offset-modifier)
 const offsetModifier = ['offset'];
-// Merging all the keywords in one list
+// Merging all the keywords in one list, with the functions of Oodle's query engine and the
+// keep_metric_names modifier of MetricsQL
 const keywords = aggregations
   .concat(functions)
   .concat(aggregationsOverTime)
   .concat(vectorMatching)
-  .concat(offsetModifier);
+  .concat(offsetModifier)
+  .concat(OODLE_FUNCTION_NAMES)
+  .concat(KEEP_METRIC_NAMES);
 // noinspection JSUnusedGlobalSymbols
 export const language = {
   ignoreCase: false,

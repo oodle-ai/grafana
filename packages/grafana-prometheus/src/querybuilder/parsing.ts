@@ -1,5 +1,8 @@
 // Core Grafana history https://github.com/grafana/grafana/blob/v11.0.0-preview/public/app/plugins/datasource/prometheus/querybuilder/parsing.ts
 import { SyntaxNode } from '@lezer/common';
+
+import { t } from '@grafana/i18n';
+
 import {
   AggregateExpr,
   AggregateModifier,
@@ -11,6 +14,7 @@ import {
   FunctionIdentifier,
   GroupingLabels,
   Identifier,
+  KeepMetricNames,
   LabelName,
   QuotedLabelName,
   MatchingModifierClause,
@@ -24,9 +28,12 @@ import {
   UnquotedLabelMatcher,
   VectorSelector,
   Without,
-} from '@prometheus-io/lezer-promql';
-
-import { t } from '@grafana/i18n';
+} from '../lezer-promql';
+import {
+  isFunctionUnsupportedByBuilder,
+  OODLE_COUNTER_RANGE_FUNCTIONS,
+  OODLE_GAUGE_RANGE_FUNCTIONS,
+} from '../oodle_functions';
 
 import { binaryScalarOperatorToOperatorName } from './binaryScalarOperations';
 import {
@@ -252,7 +259,15 @@ function getLabel(
   };
 }
 
-const rangeFunctions = ['changes', 'rate', 'irate', 'increase', 'delta'];
+const rangeFunctions = [
+  'changes',
+  'rate',
+  'irate',
+  'increase',
+  'delta',
+  ...OODLE_COUNTER_RANGE_FUNCTIONS,
+  ...OODLE_GAUGE_RANGE_FUNCTIONS,
+];
 
 /**
  * Handle function call which is usually and identifier and its body > arguments.
@@ -271,6 +286,29 @@ function handleFunction(expr: string, node: SyntaxNode, context: Context) {
       text: t(
         'grafana-prometheus.querybuilder.handle-function.text.query-parsing-is-ambiguous',
         'Query parsing is ambiguous.'
+      ),
+      from: node.from,
+      to: node.to,
+    });
+  }
+
+  // The builder has no operation for these calls, so it would drop them when it renders the query.
+  if (isFunctionUnsupportedByBuilder(funcName)) {
+    context.errors.push({
+      text: t(
+        'grafana-prometheus.querybuilder.handle-function.text.unsupported-function',
+        'Query builder does not support the function {{funcName}}.',
+        { funcName }
+      ),
+      from: node.from,
+      to: node.to,
+    });
+  }
+  if (node.getChild(KeepMetricNames)) {
+    context.errors.push({
+      text: t(
+        'grafana-prometheus.querybuilder.handle-function.text.unsupported-keep-metric-names',
+        'Query builder does not support keep_metric_names.'
       ),
       from: node.from,
       to: node.to,

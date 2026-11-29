@@ -1,6 +1,5 @@
 // Core Grafana history https://github.com/grafana/grafana/blob/v11.0.0-preview/public/app/plugins/datasource/prometheus/add_label_to_query.ts
-import { parser, VectorSelector } from '@prometheus-io/lezer-promql';
-
+import { parser, VectorSelector } from './lezer-promql';
 import { buildVisualQueryFromString } from './querybuilder/parsing';
 import { renderQuery } from './querybuilder/shared/rendering/query';
 import { QueryBuilderLabelFilter } from './querybuilder/shared/types';

@@ -142,3 +142,16 @@ describe('addLabelToQuery()', () => {
     );
   });
 });
+
+describe('addLabelToQuery() with the functions of Oodle', () => {
+  it.each([
+    ['xrate(m[5m])', 'xrate(m{job="api"}[5m])'],
+    ['sum by (le) (increase_pure(m[5m]))', 'sum by (le) (increase_pure(m{job="api"}[5m]))'],
+    ['sum(label_set(up{a="b"}, "x", "y"))', 'sum(label_set(up{a="b", job="api"}, "x", "y"))'],
+    ['histogram_share(0.5, m)', 'histogram_share(0.5, m{job="api"})'],
+    ['rate(m[5m]) keep_metric_names', 'rate(m{job="api"}[5m]) keep_metric_names'],
+    ['new_function(m[5m])', 'new_function(m{job="api"}[5m])'],
+  ])('adds the label to the selectors of %s', (query, expected) => {
+    expect(addLabelToQuery(query, 'job', 'api')).toBe(expected);
+  });
+});

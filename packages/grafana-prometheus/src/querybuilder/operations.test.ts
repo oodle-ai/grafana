@@ -1,3 +1,10 @@
+import {
+  isFunctionUnsupportedByBuilder,
+  OODLE_COUNTER_RANGE_FUNCTIONS,
+  OODLE_GAUGE_RANGE_FUNCTIONS,
+  OODLE_VECTOR_FUNCTIONS,
+} from '../oodle_functions';
+
 import { getOperationDefinitions, addOperationWithRangeVector } from './operations';
 import { QueryBuilderOperation, VisualQueryModeller } from './shared/types';
 import { PromOperationId, PromVisualQuery } from './types';
@@ -64,5 +71,29 @@ describe('getOperationDefinitions', () => {
     const model: QueryBuilderOperation = { id: vector.id, params: [42] };
     const rendered = vector.renderer(model, vector, '');
     expect(rendered).toBe(`${PromOperationId.Vector}(42)`);
+  });
+});
+
+describe('Oodle functions', () => {
+  it('has an operation for each Oodle function that the builder supports', () => {
+    const ids = getOperationDefinitions().map((o) => o.id);
+    for (const name of [...OODLE_COUNTER_RANGE_FUNCTIONS, ...OODLE_GAUGE_RANGE_FUNCTIONS, ...OODLE_VECTOR_FUNCTIONS]) {
+      expect(ids).toContain(name);
+      expect(isFunctionUnsupportedByBuilder(name)).toBe(false);
+    }
+  });
+
+  it('renders Oodle functions', () => {
+    const ops = getOperationDefinitions();
+    const xrate = ops.find((o) => o.id === 'xrate')!;
+    expect(xrate.renderer({ id: 'xrate', params: xrate.defaultParams }, xrate, 'metric')).toBe(
+      'xrate(metric[$__rate_interval])'
+    );
+    const xdelta = ops.find((o) => o.id === 'xdelta')!;
+    expect(xdelta.renderer({ id: 'xdelta', params: xdelta.defaultParams }, xdelta, 'metric')).toBe(
+      'xdelta(metric[$__interval])'
+    );
+    const fillZeros = ops.find((o) => o.id === 'fill_zeros')!;
+    expect(fillZeros.renderer({ id: 'fill_zeros', params: [] }, fillZeros, 'metric')).toBe('fill_zeros(metric)');
   });
 });

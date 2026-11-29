@@ -564,33 +564,60 @@ describe('buildVisualQueryFromString', () => {
   });
 
   it('fails to parse variable for function', () => {
+    // The query parses as a call of an unknown function, which the builder cannot show.
     expect(buildVisualQueryFromString('${func_var}(metric{bar="foo"})')).toEqual({
       errors: [
         {
-          text: '(',
-          from: 20,
-          to: 21,
-          parentType: 'VectorSelector',
-        },
-        {
-          text: 'metric',
-          from: 21,
-          to: 27,
-          parentType: 'VectorSelector',
-        },
-        {
-          text: ')',
-          from: 38,
+          text: 'Query builder does not support the function ${func_var}.',
+          from: 0,
           to: 39,
-          parentType: 'PromQL',
         },
       ],
       query: {
-        metric: '${func_var}',
+        metric: 'metric',
         labels: [{ label: 'bar', op: '=', value: 'foo' }],
-        operations: [],
+        operations: [{ id: '${func_var}', params: [] }],
       },
     });
+  });
+
+  it('parses Oodle range functions', () => {
+    expect(buildVisualQueryFromString('sum(xrate(http_requests_total{job="api"}[$__rate_interval]))')).toEqual(
+      noErrors({
+        metric: 'http_requests_total',
+        labels: [{ label: 'job', op: '=', value: 'api' }],
+        operations: [
+          { id: 'xrate', params: ['$__rate_interval'] },
+          { id: 'sum', params: [] },
+        ],
+      })
+    );
+    expect(buildVisualQueryFromString('tlast_over_time(up[1h])')).toEqual(
+      noErrors({
+        metric: 'up',
+        labels: [],
+        operations: [{ id: 'tlast_over_time', params: ['1h'] }],
+      })
+    );
+    expect(buildVisualQueryFromString('fill_zeros(up)')).toEqual(
+      noErrors({
+        metric: 'up',
+        labels: [],
+        operations: [{ id: 'fill_zeros', params: [] }],
+      })
+    );
+  });
+
+  it('fails to parse functions the builder has no operation for', () => {
+    expect(buildVisualQueryFromString('label_set(up, "env", "prod")').errors).toEqual([
+      { text: 'Query builder does not support the function label_set.', from: 0, to: 28 },
+    ]);
+    expect(buildVisualQueryFromString('new_function(up)').errors).toEqual([
+      { text: 'Query builder does not support the function new_function.', from: 0, to: 16 },
+    ]);
+    expect(buildVisualQueryFromString('rate(up[5m]) keep_metric_names').errors).toEqual([
+      { text: 'Query builder does not support keep_metric_names.', from: 0, to: 30 },
+    ]);
   });
 
   it('fails to parse malformed query', () => {
