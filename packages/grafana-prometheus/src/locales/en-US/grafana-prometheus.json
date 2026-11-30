@@ -201,6 +201,25 @@
       "disabled-label": "(Disabled)",
       "enabled-label": "Metrics browser"
     },
+    "oodle-functions": {
+      "documentation-count-eq-over-time": "Returns the number of samples of each series in the range vector that are equal to `eq`.",
+      "documentation-count-gt-over-time": "Returns the number of samples of each series in the range vector that are greater than `gt`.",
+      "documentation-fill-zeros": "Returns 0 at each step where a series of `v` has no sample, instead of a gap.",
+      "documentation-histogram-over-time": "Counts the samples of each series in the range vector in the buckets of VictoriaMetrics histograms. It returns a series for each bucket, with the bucket in the `vmrange` label.",
+      "documentation-histogram-share": "Returns the share (from 0 to 1) of the observations of each histogram in `buckets` that are at most `le`. Useful for SLIs, for example the share of requests faster than a threshold.",
+      "documentation-increase-pure": "Calculates the increase of a counter in the range vector, like `increase` in MetricsQL, but assumes that every counter starts from 0. A new series counts its first value as an increase.",
+      "documentation-label-match": "Keeps the series of `v` whose `label` value matches the regular expression `regex`. The expression must match the whole value.",
+      "documentation-label-set": "Sets the given labels to the given values on each series of `v`. An empty value removes the label.",
+      "documentation-label-value": "Returns the number in the `label` value of each series of `v` as its value.",
+      "documentation-pdelta": "Calculates the difference of a gauge in the range vector with Prometheus' `delta`, including its extrapolation to the edges of the range.",
+      "documentation-pincrease": "Calculates the increase of a counter in the range vector with Prometheus' `increase`, including its extrapolation to the edges of the range.",
+      "documentation-prate": "Calculates the per-second rate of increase of a counter in the range vector with Prometheus' `rate`, including its extrapolation to the edges of the range.",
+      "documentation-tlast-change-over-time": "Returns the time in seconds of the last change of the value of each series in the range vector.",
+      "documentation-tlast-over-time": "Returns the time in seconds of the last sample of each series in the range vector.",
+      "documentation-xdelta": "Calculates the difference of a gauge in the range vector, like `delta`. It also uses the last sample before the range and does not extrapolate.",
+      "documentation-xincrease": "Calculates the increase of a counter in the range vector, like `increase`. It also uses the last sample before the range and does not extrapolate, so the result is the exact increase between samples.",
+      "documentation-xrate": "Calculates the per-second rate of increase of a counter in the range vector, like `rate`. It also uses the last sample before the range and does not extrapolate, so short ranges and slow counters give exact results."
+    },
     "prom-query-legend-editor": {
       "get-legend-mode-options": {
         "description-auto": "Only includes unique labels",
@@ -342,7 +361,9 @@
       },
       "handle-function": {
         "text": {
-          "query-parsing-is-ambiguous": "Query parsing is ambiguous."
+          "query-parsing-is-ambiguous": "Query parsing is ambiguous.",
+          "unsupported-function": "Query builder does not support the function {{funcName}}.",
+          "unsupported-keep-metric-names": "Query builder does not support keep_metric_names."
         }
       },
       "label-filter-item": {

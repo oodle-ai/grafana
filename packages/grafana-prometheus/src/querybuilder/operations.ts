@@ -1,4 +1,6 @@
 // Core Grafana history https://github.com/grafana/grafana/blob/v11.0.0-preview/public/app/plugins/datasource/prometheus/querybuilder/operations.ts
+import { OODLE_COUNTER_RANGE_FUNCTIONS, OODLE_GAUGE_RANGE_FUNCTIONS, OODLE_VECTOR_FUNCTIONS } from '../oodle_functions';
+
 import { binaryScalarOperations } from './binaryScalarOperations';
 import {
   defaultAddOperationHandler,
@@ -278,6 +280,10 @@ export function getOperationDefinitions(): QueryBuilderOperationDef[] {
       renderer: (model) => `${model.id}(${model.params[0]})`,
     }),
     createFunction({ id: PromOperationId.Year }),
+    // Functions of Oodle's query engine
+    ...OODLE_COUNTER_RANGE_FUNCTIONS.map((name) => createRangeFunction(name, true)),
+    ...OODLE_GAUGE_RANGE_FUNCTIONS.map((name) => createRangeFunction(name)),
+    ...OODLE_VECTOR_FUNCTIONS.map((name) => createFunction({ id: name })),
   ];
 
   return list;

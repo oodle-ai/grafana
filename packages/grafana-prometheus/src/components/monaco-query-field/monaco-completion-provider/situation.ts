@@ -1,5 +1,6 @@
 // Core Grafana history https://github.com/grafana/grafana/blob/v11.0.0-preview/public/app/plugins/datasource/prometheus/components/monaco-query-field/monaco-completion-provider/situation.ts
 import type { SyntaxNode, Tree } from '@lezer/common';
+
 import {
   AggregateExpr,
   AggregateModifier,
@@ -23,7 +24,7 @@ import {
   StringLiteral,
   UnquotedLabelMatcher,
   VectorSelector,
-} from '@prometheus-io/lezer-promql';
+} from '../../../lezer-promql';
 
 import { NeverCaseError } from './util';
 
