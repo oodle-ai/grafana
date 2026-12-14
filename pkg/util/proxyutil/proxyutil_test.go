@@ -204,3 +204,37 @@ func TestApplyUserHeader(t *testing.T) {
 		require.Equal(t, "admin", req.Header.Get("X-Grafana-User"))
 	})
 }
+
+func TestRestrictKeepCookies(t *testing.T) {
+	allowlist := []string{"session_a", "session_b", "other"}
+
+	for _, tc := range []struct {
+		name     string
+		keep     []string
+		expected []string
+	}{
+		{name: "no keepCookies", keep: nil, expected: []string{}},
+		{name: "match all", keep: []string{"[]"}, expected: []string{"session_a", "session_b", "other"}},
+		{name: "prefix", keep: []string{"session_[]"}, expected: []string{"session_a", "session_b"}},
+		{name: "exact", keep: []string{"other", "not_allowed"}, expected: []string{"other"}},
+		{name: "no allowed name matches", keep: []string{"not_allowed", "x[]"}, expected: []string{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.expected, RestrictKeepCookies(tc.keep, allowlist))
+		})
+	}
+
+	t.Run("empty allowlist keeps nothing", func(t *testing.T) {
+		require.Empty(t, RestrictKeepCookies([]string{"[]"}, nil))
+	})
+
+	t.Run("a restricted list keeps only allowlisted cookies in the header", func(t *testing.T) {
+		req, err := http.NewRequest(http.MethodGet, "/", nil)
+		require.NoError(t, err)
+		req.AddCookie(&http.Cookie{Name: "session_a", Value: "1"})
+		req.AddCookie(&http.Cookie{Name: "app_session", Value: "2"})
+
+		ClearCookieHeader(req, RestrictKeepCookies([]string{"[]"}, allowlist), nil)
+		require.Equal(t, "session_a=1", req.Header.Get("Cookie"))
+	})
+}

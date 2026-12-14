@@ -34,3 +34,31 @@ func TestInternalAddressGuardSettings(t *testing.T) {
 		require.Equal(t, []string{"allowed.internal"}, cfg.DataProxyInternalAddressAllowedHosts)
 	})
 }
+
+func TestCredentialForwardingSettings(t *testing.T) {
+	t.Run("forwarding is not restricted by default", func(t *testing.T) {
+		cfg := NewCfg()
+		require.NoError(t, readDataProxySettings(ini.Empty(), cfg))
+		require.False(t, cfg.DataProxyRestrictForwardedCookies)
+		require.Empty(t, cfg.DataProxyForwardedCookiesAllowlist)
+		require.False(t, cfg.DataProxyBlockOAuthPassThru)
+	})
+
+	t.Run("the settings can be changed", func(t *testing.T) {
+		f := ini.Empty()
+		sec, err := f.NewSection("dataproxy")
+		require.NoError(t, err)
+		_, err = sec.NewKey("restrict_forwarded_cookies", "true")
+		require.NoError(t, err)
+		_, err = sec.NewKey("forwarded_cookies_allowlist", "cookie_a, cookie_b")
+		require.NoError(t, err)
+		_, err = sec.NewKey("block_oauth_pass_thru", "true")
+		require.NoError(t, err)
+
+		cfg := NewCfg()
+		require.NoError(t, readDataProxySettings(f, cfg))
+		require.True(t, cfg.DataProxyRestrictForwardedCookies)
+		require.Equal(t, []string{"cookie_a", "cookie_b"}, cfg.DataProxyForwardedCookiesAllowlist)
+		require.True(t, cfg.DataProxyBlockOAuthPassThru)
+	})
+}

@@ -91,6 +91,26 @@ func ClearCookieHeader(req *http.Request, keepCookiesNames []string, skipCookies
 	}
 }
 
+// RestrictKeepCookies limits the keepCookies setting of a datasource to the
+// cookie names in allowlist. It returns the names in allowlist that a pattern
+// in keepCookiesNames matches, as exact names, for ClearCookieHeader. A
+// pattern is an exact name, a prefix that ends in "[]", or "[]" for all
+// cookies.
+func RestrictKeepCookies(keepCookiesNames []string, allowlist []string) []string {
+	restricted := []string{}
+	for _, name := range allowlist {
+		for _, v := range keepCookiesNames {
+			if v == "[]" ||
+				(strings.HasSuffix(v, "[]") && strings.HasPrefix(name, strings.TrimSuffix(v, "[]"))) ||
+				name == v {
+				restricted = append(restricted, name)
+				break
+			}
+		}
+	}
+	return restricted
+}
+
 // SetProxyResponseHeaders sets proxy response headers.
 // Sets Content-Security-Policy: sandbox
 func SetProxyResponseHeaders(header http.Header) {

@@ -197,12 +197,16 @@ func CreateMiddlewares(cfg *setting.Cfg, oAuthTokenService oauthtoken.OAuthToken
 	}
 
 	skipCookiesNames := []string{cfg.LoginCookieName}
+	cookiesMiddleware := clientmiddleware.NewCookiesMiddleware(skipCookiesNames)
+	if cfg.DataProxyRestrictForwardedCookies {
+		cookiesMiddleware = clientmiddleware.NewRestrictedCookiesMiddleware(skipCookiesNames, cfg.DataProxyForwardedCookiesAllowlist)
+	}
 
 	middlewares = append(middlewares,
 		clientmiddleware.NewTracingHeaderMiddleware(),
 		clientmiddleware.NewClearAuthHeadersMiddleware(),
 		clientmiddleware.NewOAuthTokenMiddleware(oAuthTokenService),
-		clientmiddleware.NewCookiesMiddleware(skipCookiesNames),
+		cookiesMiddleware,
 		clientmiddleware.NewCachingMiddleware(cachingServiceClient),
 		clientmiddleware.NewForwardIDMiddleware(),
 		clientmiddleware.NewUseAlertHeadersMiddleware(),

@@ -215,3 +215,96 @@ func TestCookiesMiddleware(t *testing.T) {
 		})
 	})
 }
+
+func TestRestrictedCookiesMiddleware(t *testing.T) {
+	// newReq returns a request with three cookies: one that the allowlist
+	// names, one that it does not, and the Grafana login cookie.
+	newReq := func(t *testing.T) *http.Request {
+		req, err := http.NewRequest(http.MethodGet, "/some/thing", nil)
+		require.NoError(t, err)
+		req.AddCookie(&http.Cookie{Name: "allowed"})
+		req.AddCookie(&http.Cookie{Name: "app_session"})
+		req.AddCookie(&http.Cookie{Name: "grafana_session"})
+		return req
+	}
+
+	jsonDataBytes, err := json.Marshal(map[string]any{"keepCookies": []string{"[]"}})
+	require.NoError(t, err)
+	pluginCtx := backend.PluginContext{
+		DataSourceInstanceSettings: &backend.DataSourceInstanceSettings{JSONData: jsonDataBytes},
+	}
+
+	t.Run("Should forward only allowlisted cookies", func(t *testing.T) {
+		req := newReq(t)
+		cdt := handlertest.NewHandlerMiddlewareTest(t,
+			WithReqContext(req, &user.SignedInUser{}),
+			handlertest.WithMiddlewares(NewRestrictedCookiesMiddleware([]string{"grafana_session"}, []string{"allowed", "grafana_session"})),
+		)
+		_, err := cdt.MiddlewareHandler.QueryData(req.Context(), &backend.QueryDataRequest{
+			PluginContext: pluginCtx,
+			Headers:       map[string]string{},
+		})
+		require.NoError(t, err)
+		require.Equal(t, "allowed=", cdt.QueryDataReq.Headers[cookieHeaderName])
+	})
+
+	t.Run("Should forward no cookies with an empty allowlist", func(t *testing.T) {
+		req := newReq(t)
+		cdt := handlertest.NewHandlerMiddlewareTest(t,
+			WithReqContext(req, &user.SignedInUser{}),
+			handlertest.WithMiddlewares(NewRestrictedCookiesMiddleware([]string{"grafana_session"}, nil)),
+		)
+		err := cdt.MiddlewareHandler.CallResource(req.Context(), &backend.CallResourceRequest{
+			PluginContext: pluginCtx,
+			Headers:       map[string][]string{cookieHeaderName: {req.Header.Get(cookieHeaderName)}},
+		}, nopCallResourceSender)
+		require.NoError(t, err)
+		require.NotContains(t, cdt.CallResourceReq.Headers, cookieHeaderName)
+	})
+
+	t.Run("Should forward only allowlisted cookies when calling CheckHealth", func(t *testing.T) {
+		req := newReq(t)
+		cdt := handlertest.NewHandlerMiddlewareTest(t,
+			WithReqContext(req, &user.SignedInUser{}),
+			handlertest.WithMiddlewares(NewRestrictedCookiesMiddleware([]string{"grafana_session"}, []string{"allowed"})),
+		)
+		_, err := cdt.MiddlewareHandler.CheckHealth(req.Context(), &backend.CheckHealthRequest{
+			PluginContext: pluginCtx,
+			Headers:       map[string]string{},
+		})
+		require.NoError(t, err)
+		require.Equal(t, "allowed=", cdt.CheckHealthReq.Headers[cookieHeaderName])
+	})
+
+	t.Run("Should forward no cookies when the datasource has no keepCookies", func(t *testing.T) {
+		noKeep, err := json.Marshal(map[string]any{})
+		require.NoError(t, err)
+		req := newReq(t)
+		cdt := handlertest.NewHandlerMiddlewareTest(t,
+			WithReqContext(req, &user.SignedInUser{}),
+			handlertest.WithMiddlewares(NewRestrictedCookiesMiddleware([]string{"grafana_session"}, []string{"allowed"})),
+		)
+		_, err = cdt.MiddlewareHandler.QueryData(req.Context(), &backend.QueryDataRequest{
+			PluginContext: backend.PluginContext{
+				DataSourceInstanceSettings: &backend.DataSourceInstanceSettings{JSONData: noKeep},
+			},
+			Headers: map[string]string{},
+		})
+		require.NoError(t, err)
+		require.NotContains(t, cdt.QueryDataReq.Headers, cookieHeaderName)
+	})
+
+	t.Run("Without the restriction, a datasource with keepCookies [] forwards every cookie but the login cookie", func(t *testing.T) {
+		req := newReq(t)
+		cdt := handlertest.NewHandlerMiddlewareTest(t,
+			WithReqContext(req, &user.SignedInUser{}),
+			handlertest.WithMiddlewares(NewCookiesMiddleware([]string{"grafana_session"})),
+		)
+		_, err := cdt.MiddlewareHandler.QueryData(req.Context(), &backend.QueryDataRequest{
+			PluginContext: pluginCtx,
+			Headers:       map[string]string{},
+		})
+		require.NoError(t, err)
+		require.Equal(t, "allowed=; app_session=", cdt.QueryDataReq.Headers[cookieHeaderName])
+	})
+}

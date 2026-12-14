@@ -541,6 +541,114 @@ func TestIntegrationDataSourceProxy_routeRule(t *testing.T) {
 		assert.Equal(t, "JSESSION_ID=test", req.Header.Get("Cookie"))
 	})
 
+	t.Run("When cookies are restricted, forward only the allowlisted cookies", func(t *testing.T) {
+		json, err := simplejson.NewJson([]byte(`{"keepCookies": ["[]"]}`))
+		require.NoError(t, err)
+
+		ds := &datasources.DataSource{
+			Type:     datasources.DS_GRAPHITE,
+			URL:      "http://graphite:8086",
+			JsonData: json,
+		}
+
+		for _, tc := range []struct {
+			name      string
+			allowlist []string
+			expected  string
+		}{
+			{name: "empty allowlist", allowlist: nil, expected: ""},
+			{name: "one allowed name", allowlist: []string{"JSESSION_ID"}, expected: "JSESSION_ID=test"},
+			{name: "allowed login cookie is still skipped", allowlist: []string{"grafana_session"}, expected: ""},
+			{name: "several allowed names", allowlist: []string{"JSESSION_ID", "app_session"}, expected: "JSESSION_ID=test; app_session=secret"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				ctx := &contextmodel.ReqContext{}
+				proxy, err := setupDSProxyTest(t, ctx, ds, nil, "", func(proxy *DataSourceProxy) {
+					// As in a server that read grafana.ini.
+					proxy.cfg.LoginCookieName = "grafana_session"
+					proxy.cfg.DataProxyRestrictForwardedCookies = true
+					proxy.cfg.DataProxyForwardedCookiesAllowlist = tc.allowlist
+				})
+				require.NoError(t, err)
+
+				requestURL, err := url.Parse("http://grafana.com/sub")
+				require.NoError(t, err)
+				req := http.Request{URL: requestURL, Header: make(http.Header)}
+				req.Header.Set("Cookie", "grafana_session=1; app_session=secret; JSESSION_ID=test")
+
+				proxy.director(&req)
+
+				assert.Equal(t, tc.expected, req.Header.Get("Cookie"))
+			})
+		}
+	})
+
+	t.Run("When cookies are restricted, a prefix in keepCookies matches only allowlisted names", func(t *testing.T) {
+		json, err := simplejson.NewJson([]byte(`{"keepCookies": ["app_[]"]}`))
+		require.NoError(t, err)
+		ds := &datasources.DataSource{Type: datasources.DS_GRAPHITE, URL: "http://graphite:8086", JsonData: json}
+
+		proxy, err := setupDSProxyTest(t, &contextmodel.ReqContext{}, ds, nil, "", func(proxy *DataSourceProxy) {
+			proxy.cfg.DataProxyRestrictForwardedCookies = true
+			proxy.cfg.DataProxyForwardedCookiesAllowlist = []string{"app_public"}
+		})
+		require.NoError(t, err)
+
+		requestURL, err := url.Parse("http://grafana.com/sub")
+		require.NoError(t, err)
+		req := http.Request{URL: requestURL, Header: make(http.Header)}
+		req.Header.Set("Cookie", "app_session=secret; app_public=1; JSESSION_ID=test")
+
+		proxy.director(&req)
+
+		assert.Equal(t, "app_public=1", req.Header.Get("Cookie"))
+	})
+
+	t.Run("When forward OAuth identity is blocked, the OAuth token is not sent", func(t *testing.T) {
+		json, err := simplejson.NewJson([]byte(`{"oauthPassThru": true}`))
+		require.NoError(t, err)
+		ds := &datasources.DataSource{Type: datasources.DS_GRAPHITE, URL: "http://graphite:8086", JsonData: json}
+
+		token := &oauth2.Token{AccessToken: "access-token", TokenType: "Bearer"}
+		token = token.WithExtra(map[string]any{"id_token": "id-token"})
+
+		for _, tc := range []struct {
+			name          string
+			block         bool
+			authorization string
+			idToken       string
+		}{
+			{name: "not blocked", block: false, authorization: "Bearer access-token", idToken: "id-token"},
+			{name: "blocked", block: true, authorization: "", idToken: ""},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				cfg := setting.NewCfg()
+				cfg.DataProxyBlockOAuthPassThru = tc.block
+				// The real check, with a user that has an OAuth token.
+				service := &oauthtoken.Service{Cfg: cfg}
+
+				proxy, err := setupDSProxyTest(t, &contextmodel.ReqContext{}, ds, nil, "", func(proxy *DataSourceProxy) {
+					proxy.oAuthTokenService = &oauthtokentest.MockOauthTokenService{
+						IsOAuthPassThruEnabledFunc: service.IsOAuthPassThruEnabled,
+						GetCurrentOauthTokenFunc: func(context.Context, identity.Requester, *auth.UserToken) *oauth2.Token {
+							return token
+						},
+					}
+				})
+				require.NoError(t, err)
+
+				requestURL, err := url.Parse("http://grafana.com/sub")
+				require.NoError(t, err)
+				req := http.Request{URL: requestURL, Header: make(http.Header)}
+
+				proxy.director(&req)
+
+				assert.Equal(t, tc.authorization, req.Header.Get("Authorization"))
+				assert.Equal(t, tc.idToken, req.Header.Get("X-ID-Token"))
+			})
+		}
+	})
+
 	t.Run("When proxying a custom datasource", func(t *testing.T) {
 		ds := &datasources.DataSource{
 			Type: "custom-datasource",

@@ -190,7 +190,11 @@ func (o *Service) GetCurrentOAuthToken(ctx context.Context, usr identity.Request
 }
 
 // IsOAuthPassThruEnabled returns true if Forward OAuth Identity (oauthPassThru) is enabled for the provided data source.
+// It returns false when the [dataproxy] block_oauth_pass_thru setting is on.
 func (o *Service) IsOAuthPassThruEnabled(ds *datasources.DataSource) bool {
+	if o.Cfg != nil && o.Cfg.DataProxyBlockOAuthPassThru {
+		return false
+	}
 	return IsOAuthPassThruEnabled(ds)
 }
 

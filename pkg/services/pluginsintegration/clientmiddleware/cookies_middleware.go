@@ -25,9 +25,24 @@ func NewCookiesMiddleware(skipCookiesNames []string) backend.HandlerMiddleware {
 	})
 }
 
+// NewRestrictedCookiesMiddleware is NewCookiesMiddleware, but a datasource
+// forwards a cookie only if its name is also in allowlist.
+func NewRestrictedCookiesMiddleware(skipCookiesNames []string, allowlist []string) backend.HandlerMiddleware {
+	return backend.HandlerMiddlewareFunc(func(next backend.Handler) backend.Handler {
+		return &CookiesMiddleware{
+			BaseHandler:      backend.NewBaseHandler(next),
+			skipCookiesNames: skipCookiesNames,
+			restrict:         true,
+			allowlist:        allowlist,
+		}
+	})
+}
+
 type CookiesMiddleware struct {
 	backend.BaseHandler
 	skipCookiesNames []string
+	restrict         bool
+	allowlist        []string
 }
 
 func (m *CookiesMiddleware) applyCookies(ctx context.Context, pCtx backend.PluginContext, req any) error {
@@ -53,6 +68,10 @@ func (m *CookiesMiddleware) applyCookies(ctx context.Context, pCtx backend.Plugi
 		}
 
 		allowedCookies = ds.AllowedCookies()
+	}
+
+	if m.restrict {
+		allowedCookies = proxyutil.RestrictKeepCookies(allowedCookies, m.allowlist)
 	}
 
 	proxyutil.ClearCookieHeader(reqCtx.Req, allowedCookies, m.skipCookiesNames)
