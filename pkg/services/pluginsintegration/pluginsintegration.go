@@ -196,6 +196,12 @@ func CreateMiddlewares(cfg *setting.Cfg, oAuthTokenService oauthtoken.OAuthToken
 		middlewares = append(middlewares, clientmiddleware.NewLoggerMiddleware(log.New("plugin.instrumentation"), registry))
 	}
 
+	// Before the caching middleware, so that a cached response is not served
+	// for a request that it refuses.
+	if cfg.AWSServerCredentialsRequireAssumeRole {
+		middlewares = append(middlewares, clientmiddleware.NewAWSServerCredentialsMiddleware(cfg.AWSServerCredentialsBlockedAccounts))
+	}
+
 	skipCookiesNames := []string{cfg.LoginCookieName}
 	cookiesMiddleware := clientmiddleware.NewCookiesMiddleware(skipCookiesNames)
 	if cfg.DataProxyRestrictForwardedCookies {

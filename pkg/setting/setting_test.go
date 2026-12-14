@@ -694,3 +694,25 @@ func TestDynamicSection(t *testing.T) {
 		assert.Equal(t, value, ds.section.Key(key).String())
 	})
 }
+
+func TestAWSServerCredentialsSettings(t *testing.T) {
+	t.Run("off by default", func(t *testing.T) {
+		cfg := NewCfg()
+		cfg.handleAWSConfig()
+		require.False(t, cfg.AWSServerCredentialsRequireAssumeRole)
+		require.Empty(t, cfg.AWSServerCredentialsBlockedAccounts)
+	})
+
+	t.Run("the settings can be changed", func(t *testing.T) {
+		cfg := NewCfg()
+		sec, err := cfg.Raw.NewSection("aws")
+		require.NoError(t, err)
+		_, err = sec.NewKey("server_credentials_require_assume_role", "true")
+		require.NoError(t, err)
+		_, err = sec.NewKey("server_credentials_blocked_accounts", "111111111111, 222222222222")
+		require.NoError(t, err)
+		cfg.handleAWSConfig()
+		require.True(t, cfg.AWSServerCredentialsRequireAssumeRole)
+		require.Equal(t, []string{"111111111111", "222222222222"}, cfg.AWSServerCredentialsBlockedAccounts)
+	})
+}

@@ -277,6 +277,11 @@ type Cfg struct {
 	AWSExternalId             string
 	AWSListMetricsPageLimit   int
 	AWSForwardSettingsPlugins []string
+	// AWSServerCredentialsRequireAssumeRole allows a datasource to use the
+	// AWS credentials of this server only to assume a role, and not a role in
+	// one of AWSServerCredentialsBlockedAccounts.
+	AWSServerCredentialsRequireAssumeRole bool
+	AWSServerCredentialsBlockedAccounts   []string
 
 	// Azure Cloud settings
 	Azure *azsettings.AzureSettings
@@ -1506,6 +1511,8 @@ func (cfg *Cfg) handleAWSConfig() {
 	cfg.AWSExternalId = awsPluginSec.Key("external_id").Value()
 	cfg.AWSSessionDuration = awsPluginSec.Key("session_duration").Value()
 	cfg.AWSForwardSettingsPlugins = util.SplitString(awsPluginSec.Key("forward_settings_to_plugins").String())
+	cfg.AWSServerCredentialsRequireAssumeRole = awsPluginSec.Key("server_credentials_require_assume_role").MustBool(false)
+	cfg.AWSServerCredentialsBlockedAccounts = util.SplitString(awsPluginSec.Key("server_credentials_blocked_accounts").String())
 
 	// Also set environment variables that can be used by core plugins
 	err := os.Setenv(awsds.AssumeRoleEnabledEnvVarKeyName, strconv.FormatBool(cfg.AWSAssumeRoleEnabled))
