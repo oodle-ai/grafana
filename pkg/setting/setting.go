@@ -326,6 +326,15 @@ type Cfg struct {
 	DataProxyInternalAddressAllowedUIDs  []string
 	DataProxyInternalAddressAllowedHosts []string
 
+	// DataProxyRestrictForwardedCookies limits the cookies that a datasource
+	// forwards with its keepCookies setting to the names in
+	// DataProxyForwardedCookiesAllowlist.
+	DataProxyRestrictForwardedCookies  bool
+	DataProxyForwardedCookiesAllowlist []string
+	// DataProxyBlockOAuthPassThru makes Grafana ignore the Forward OAuth
+	// Identity (oauthPassThru) setting of datasources.
+	DataProxyBlockOAuthPassThru bool
+
 	// DistributedCache
 	RemoteCacheOptions *RemoteCacheSettings
 

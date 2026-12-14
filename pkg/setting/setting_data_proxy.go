@@ -34,6 +34,12 @@ func readDataProxySettings(iniFile *ini.File, cfg *Cfg) error {
 		dataproxy.Key("internal_address_allowed_hosts").String(),
 	)
 
+	cfg.DataProxyRestrictForwardedCookies = dataproxy.Key("restrict_forwarded_cookies").MustBool(false)
+	cfg.DataProxyForwardedCookiesAllowlist = util.SplitString(
+		dataproxy.Key("forwarded_cookies_allowlist").String(),
+	)
+	cfg.DataProxyBlockOAuthPassThru = dataproxy.Key("block_oauth_pass_thru").MustBool(false)
+
 	if cfg.DataProxyUserAgent == "" {
 		cfg.DataProxyUserAgent = fmt.Sprintf("Grafana/%s", BuildVersion)
 	}

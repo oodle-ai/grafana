@@ -233,7 +233,11 @@ func (proxy *DataSourceProxy) director(req *http.Request) {
 
 	proxyutil.ApplyUserHeader(proxy.cfg.SendUserHeader, req, proxy.ctx.SignedInUser)
 
-	proxyutil.ClearCookieHeader(req, proxy.ds.AllowedCookies(), []string{proxy.cfg.LoginCookieName})
+	keepCookies := proxy.ds.AllowedCookies()
+	if proxy.cfg.DataProxyRestrictForwardedCookies {
+		keepCookies = proxyutil.RestrictKeepCookies(keepCookies, proxy.cfg.DataProxyForwardedCookiesAllowlist)
+	}
+	proxyutil.ClearCookieHeader(req, keepCookies, []string{proxy.cfg.LoginCookieName})
 	req.Header.Set("User-Agent", proxy.cfg.DataProxyUserAgent)
 
 	jsonData := make(map[string]any)
