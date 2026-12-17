@@ -206,6 +206,7 @@
       "documentation-count-gt-over-time": "Returns the number of samples of each series in the range vector that are greater than `gt`.",
       "documentation-fill-zeros": "Returns 0 at each step where a series of `v` has no sample, instead of a gap.",
       "documentation-histogram-over-time": "Counts the samples of each series in the range vector in the buckets of VictoriaMetrics histograms. It returns a series for each bucket, with the bucket in the `vmrange` label.",
+      "documentation-histogram-quantiles": "Calculates up to ten φ-quantiles (0 ≤ φ ≤ 1) of each histogram in `b` in one query. Each result has its quantile in the label `quantile_label`. It is faster than a `histogram_quantile` query for each quantile, because it reads the histograms once.",
       "documentation-histogram-share": "Returns the share (from 0 to 1) of the observations of each histogram in `buckets` that are at most `le`. Useful for SLIs, for example the share of requests faster than a threshold.",
       "documentation-increase-pure": "Calculates the increase of a counter in the range vector, like `increase` in MetricsQL, but assumes that every counter starts from 0. A new series counts its first value as an increase.",
       "documentation-label-match": "Keeps the series of `v` whose `label` value matches the regular expression `regex`. The expression must match the whole value.",

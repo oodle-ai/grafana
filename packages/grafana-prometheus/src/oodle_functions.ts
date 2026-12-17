@@ -25,6 +25,7 @@ export const OODLE_FUNCTION_NAMES = [
   'count_eq_over_time',
   'histogram_over_time',
   'histogram_share',
+  'histogram_quantiles',
 ] as const;
 
 /** The modifier of MetricsQL that keeps the metric names of a function's result. */
@@ -188,6 +189,15 @@ export const getOodleFunctions = () => [
     documentation: t(
       'grafana-prometheus.oodle-functions.documentation-histogram-share',
       'Returns the share (from 0 to 1) of the observations of each histogram in `buckets` that are at most `le`. Useful for SLIs, for example the share of requests faster than a threshold.'
+    ),
+  },
+  {
+    insertText: 'histogram_quantiles',
+    label: 'histogram_quantiles',
+    detail: 'histogram_quantiles(b instant-vector, quantile_label string, φ1 scalar[, φ2 scalar, ...])',
+    documentation: t(
+      'grafana-prometheus.oodle-functions.documentation-histogram-quantiles',
+      'Calculates up to ten φ-quantiles (0 ≤ φ ≤ 1) of each histogram in `b` in one query. Each result has its quantile in the label `quantile_label`. It is faster than a `histogram_quantile` query for each quantile, because it reads the histograms once.'
     ),
   },
 ];

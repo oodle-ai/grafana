@@ -36,6 +36,7 @@ export const functionNames: ReadonlySet<string> = new Set([
   'histogram_fraction',
   'histogram_over_time',
   'histogram_quantile',
+  'histogram_quantiles',
   'histogram_share',
   'histogram_stddev',
   'histogram_stdvar',

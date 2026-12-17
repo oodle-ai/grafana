@@ -36,6 +36,7 @@ describe('lezer-promql', () => {
     ['count_eq_over_time(m[1h], 3)', 'FunctionIdentifier(CountEqOverTime)'],
     ['histogram_over_time(m[1h])', 'FunctionIdentifier(HistogramOverTime)'],
     ['histogram_share(0.5, m)', 'FunctionIdentifier(HistogramShare)'],
+    ['histogram_quantiles(m, "quantile", 0.5, 0.9)', 'FunctionIdentifier(HistogramQuantiles)'],
   ])('parses the Oodle function in %s', (query, identifier) => {
     const { tree, errors } = parse(query);
     expect(errors).toEqual([]);

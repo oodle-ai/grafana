@@ -217,6 +217,7 @@ FunctionIdentifier {
   CountEqOverTime |
   HistogramOverTime |
   HistogramShare |
+  HistogramQuantiles |
   // Any other name followed by "("
   UnknownFunctionIdentifier
 }
@@ -494,6 +495,7 @@ NumberDurationLiteralInDurationContext {
   CountEqOverTime { condFn<"count_eq_over_time"> }
   HistogramOverTime { condFn<"histogram_over_time"> }
   HistogramShare { condFn<"histogram_share"> }
+  HistogramQuantiles { condFn<"histogram_quantiles"> }
 
 // Conditional function names (only parsed as function names when used as such).
 condFn<term> { @extend<Identifier, term> }
