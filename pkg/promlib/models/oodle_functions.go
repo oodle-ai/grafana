@@ -57,6 +57,14 @@ var oodleFunctions = []*parser.Function{
 	},
 	rangeFunction("histogram_over_time"),
 	{
+		// histogram_quantiles(buckets, "label", q1, q2, ...), with up to
+		// ten quantiles, as in a later Prometheus than this parser's.
+		Name:       "histogram_quantiles",
+		ArgTypes:   []parser.ValueType{parser.ValueTypeVector, parser.ValueTypeString, parser.ValueTypeScalar, parser.ValueTypeScalar},
+		Variadic:   9,
+		ReturnType: parser.ValueTypeVector,
+	},
+	{
 		// histogram_share(le, buckets[, "bounds_label"])
 		Name:       "histogram_share",
 		ArgTypes:   []parser.ValueType{parser.ValueTypeScalar, parser.ValueTypeVector, parser.ValueTypeString},
