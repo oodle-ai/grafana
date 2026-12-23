@@ -1,3 +1,5 @@
+import { uniq } from 'lodash';
+
 import { DataFrame, FieldType, getValueFormat, Labels } from '@grafana/data';
 
 import { quote } from './search';
@@ -39,49 +41,71 @@ export interface SloQuery {
 
 // The names that the recording rules of an SLO write. They are a contract
 // with the Oodle API server (`sloContract.json` in its repository).
-const METRICS = {
-  info: 'oodle_slo_info',
-  current: 'oodle_slo_sli_ratio',
-  target: 'oodle_slo_target',
-  warning: 'oodle_slo_warning',
-  total: 'oodle_slo_total_events',
-  windowCurrent: 'oodle_slo_window_sli_ratio',
-  windowTarget: 'oodle_slo_window_target',
-  windowWarning: 'oodle_slo_window_warning',
-};
-const GROUPS = 'oodle_slo_group_sli_ratio';
-
 // The rules run each few minutes, and a run can be late. The default
 // lookback of an instant query would then show a gap.
 const LOOKBACK = '15m';
 
 const last = (metric: string, matchers: string[]) => `last_over_time(${metric}{${matchers.join(', ')}}[${LOOKBACK}])`;
 
+// One metric has all targets of an SLO. Only a target in one of the other
+// windows has slo_window, and only a warning has slo_level. The series of the
+// first target also has the name, the first window and the tags.
+const FIRST_TARGET = ['slo_window=""', 'slo_level=""'];
+
+// An SLO has the metrics oodle_slo_info, oodle_slo_warning and
+// oodle_slo_window_* targets until its first change after one rule writes all
+// targets. The queries give them the labels of today.
+const infoOf = (matchers: string[]) =>
+  `(${last('oodle_slo_target', [...FIRST_TARGET, 'slo_primary_window!=""', ...matchers])}` +
+  ` or label_replace(${last('oodle_slo_info', matchers)}, "slo_primary_window", "$1", "slo_window", "(.+)"))`;
+
+const targetsOf = (matchers: string[]) =>
+  `${last('oodle_slo_target', matchers)} or ${last('oodle_slo_window_target', matchers)}` +
+  ` or label_replace(${last('oodle_slo_warning', matchers)}` +
+  ` or ${last('oodle_slo_window_warning', matchers)}, "slo_level", "warning", "", "")`;
+
+// The ratio of a group is recorded for a share of time only. A group with
+// only bad events has no series of good ones.
+const groupsOf = (matchers: string[]) => {
+  const total = last('oodle_slo_group_total_events', matchers);
+  return (
+    `${last('oodle_slo_group_sli_ratio', matchers)}` +
+    ` or (${last('oodle_slo_group_good_events', matchers)} or 0 * ${total}) / (${total} > 0)`
+  );
+};
+
 /** All values of one SLO. */
 export function oneSloQueries(id: string, withGroups: boolean): SloQuery[] {
   const slo = [`slo_id=${quote(id)}`];
-  return Object.entries(withGroups ? { ...METRICS, groups: GROUPS } : METRICS).map(([refId, metric]) => ({
-    refId,
-    expr: last(metric, slo),
-  }));
-}
-
-/**
- * The primary window of the SLOs that the matchers select. Only the info
- * series has the tags, so the values are joined to it.
- */
-export function listQueries(matchers: string[]): SloQuery[] {
-  const info = last(METRICS.info, matchers);
-  const value = (metric: string) => `${last(metric, [])} and on (slo_id) ${info}`;
   return [
-    { refId: 'info', expr: info },
-    { refId: 'current', expr: value(METRICS.current) },
-    { refId: 'target', expr: value(METRICS.target) },
-    { refId: 'warning', expr: value(METRICS.warning) },
+    { refId: 'info', expr: infoOf(slo) },
+    { refId: 'targets', expr: targetsOf(slo) },
+    { refId: 'current', expr: last('oodle_slo_sli_ratio', slo) },
+    { refId: 'windowCurrent', expr: last('oodle_slo_window_sli_ratio', slo) },
+    {
+      refId: 'total',
+      expr:
+        `${last('oodle_slo_total_events', slo)} or on (slo_id)` +
+        ` sum by (slo_id) (${last('oodle_slo_group_total_events', slo)})`,
+    },
+    ...(withGroups ? [{ refId: 'groups', expr: groupsOf(slo) }] : []),
   ];
 }
 
-export const infoQueries = (): SloQuery[] => [{ refId: 'info', expr: last(METRICS.info, []) }];
+/**
+ * The primary window of the SLOs that the matchers select. Only one series
+ * of each SLO has the tags, so the values are joined to it.
+ */
+export function listQueries(matchers: string[]): SloQuery[] {
+  const info = infoOf(matchers);
+  return [
+    { refId: 'info', expr: info },
+    { refId: 'current', expr: `${last('oodle_slo_sli_ratio', [])} and on (slo_id) ${info}` },
+    { refId: 'targets', expr: `(${targetsOf(['slo_window=""'])}) and on (slo_id) ${info}` },
+  ];
+}
+
+export const infoQueries = (): SloQuery[] => [{ refId: 'info', expr: infoOf([]) }];
 
 interface Sample {
   labels: Labels;
@@ -168,15 +192,12 @@ export function toSlos(frames: DataFrame[]): Slo[] {
     );
     return (at: string) => values.get(at) ?? null;
   };
-  const inWindow = (labels: Labels) => `${labels.slo_id} ${labels.slo_window}`;
+  const inWindow = ({ slo_id, slo_window = '', slo_level = '' }: Labels) => `${slo_id} ${slo_window} ${slo_level}`;
   const current = read('current');
-  const target = read('target');
-  const warning = read('warning');
   const total = read('total');
   const windowCurrent = read('windowCurrent', inWindow);
-  const windowTarget = read('windowTarget', inWindow);
-  const windowWarning = read('windowWarning', inWindow);
-  const windowTargets = samplesOf(frames, 'windowTarget');
+  const targetIn = read('targets', inWindow);
+  const targets = samplesOf(frames, 'targets');
   const groups = samplesOf(frames, 'groups');
 
   const slos = new Map<string, Slo>();
@@ -186,11 +207,15 @@ export function toSlos(frames: DataFrame[]): Slo[] {
     if (!id || slos.has(id)) {
       continue;
     }
-    const primary = labels.slo_window ?? '';
-    const others = windowTargets
-      .filter((s) => s.labels.slo_id === id && s.labels.slo_window !== primary)
-      .map((s) => s.labels.slo_window)
-      .sort((a, b) => days(a) - days(b));
+    const primary = labels.slo_primary_window ?? '';
+    const target = targetIn(`${id}  `);
+    const warning = targetIn(`${id}  warning`);
+    // After a change of its name, an SLO has each target two times.
+    const others = uniq(
+      targets
+        .filter(({ labels: l }) => l.slo_id === id && l.slo_window && !l.slo_level && l.slo_window !== primary)
+        .map((s) => s.labels.slo_window)
+    ).sort((a, b) => days(a) - days(b));
     const events = total(id);
     const withAmount = (status: SloStatus, allEvents: number | null): SloStatus => ({
       ...status,
@@ -200,17 +225,20 @@ export function toSlos(frames: DataFrame[]): Slo[] {
       id,
       name: labels.slo_name || id,
       windows: [
-        withAmount(toStatus(primary, current(id), target(id), warning(id)), events),
+        withAmount(toStatus(primary, current(id), target, warning), events),
         ...others.map((window) => {
           const at = `${id} ${window}`;
-          return withAmount(toStatus(window, windowCurrent(at), windowTarget(at), windowWarning(at)), null);
+          return withAmount(
+            toStatus(window, windowCurrent(`${at} `), targetIn(`${at} `), targetIn(`${at} warning`)),
+            null
+          );
         }),
       ],
       groups: groups
         .filter((s) => s.labels.slo_id === id)
         .map((s) => ({
           name: groupName(s.labels),
-          ...toStatus(primary, Number.isFinite(s.value) ? s.value : null, target(id), warning(id)),
+          ...toStatus(primary, Number.isFinite(s.value) ? s.value : null, target, warning),
         }))
         .sort((a, b) => (a.current ?? 2) - (b.current ?? 2) || compare(a.name, b.name)),
     });

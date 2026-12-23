@@ -16,11 +16,13 @@ const A = { slo_id: 'a' };
 describe('toSlos', () => {
   it('reads the windows and the groups of an SLO', () => {
     const [slo] = toSlos([
-      frame('info', { ...A, slo_name: 'Checkout', slo_window: '30d', env: 'prod' }, 1),
+      frame('info', { ...A, slo_name: 'Checkout', slo_primary_window: '30d', env: 'prod' }, 1),
       frame('current', A, 0.995),
-      frame('target', A, 0.99),
-      frame('windowTarget', { ...A, slo_window: '90d' }, 0.99),
-      frame('windowTarget', { ...A, slo_window: '7d' }, 0.99),
+      frame('targets', A, 0.99),
+      frame('targets', { ...A, slo_window: '90d' }, 0.99),
+      frame('targets', { ...A, slo_window: '7d' }, 0.99),
+      frame('targets', { ...A, slo_window: '7d', slo_level: 'warning' }, 0.995),
+      frame('targets', { ...A, slo_window: '7d', slo_name: 'Old name' }, 0.99),
       frame('windowCurrent', { ...A, slo_window: '7d' }, 0.98),
       frame('groups', { ...A, slo_name: 'Checkout', region: 'eu' }, 0.999),
       frame('groups', { ...A, slo_name: 'Checkout', region: 'us' }, 0.985),
@@ -41,10 +43,10 @@ describe('toSlos', () => {
 
   it('shows the budget that is left as events, or as time for a share of time', () => {
     const values = [
-      frame('info', { ...A, slo_window: '7d' }, 1),
+      frame('info', { ...A, slo_primary_window: '7d' }, 1),
       frame('current', A, 0.995),
-      frame('target', A, 0.99),
-      frame('windowTarget', { ...A, slo_window: '30d' }, 0.99),
+      frame('targets', A, 0.99),
+      frame('targets', { ...A, slo_window: '30d' }, 0.99),
       frame('windowCurrent', { ...A, slo_window: '30d' }, 0.99),
     ];
     const amounts = (frames: DataFrame[]) => toSlos(frames)[0].windows.map((w) => w.budgetAmount);
@@ -58,8 +60,8 @@ describe('toSlos', () => {
     const [slo] = toSlos([
       frame('info', A, 1),
       frame('current', A, 0.995),
-      frame('target', A, 0.99),
-      frame('warning', A, 0.999),
+      frame('targets', A, 0.99),
+      frame('targets', { ...A, slo_level: 'warning' }, 0.999),
     ]);
     expect(slo.windows[0].state).toBe('Warning');
   });
@@ -71,7 +73,7 @@ describe('toSlos', () => {
   });
 
   it('has no value when the SLO had no events', () => {
-    const [slo] = toSlos([frame('info', A, 1), frame('current', A, NaN), frame('target', A, 0.99)]);
+    const [slo] = toSlos([frame('info', A, 1), frame('current', A, NaN), frame('targets', A, 0.99)]);
     expect(slo.windows[0]).toMatchObject({ current: null, budgetLeft: null, state: 'No data' });
   });
 });
@@ -81,7 +83,7 @@ it('keeps SLOs without a value at the end in both directions', () => {
     ['a', 'b', 'c']
       .map((id) => frame('info', { slo_id: id }, 1))
       .concat([
-        ...['a', 'c'].map((id) => frame('target', { slo_id: id }, 0.9)),
+        ...['a', 'c'].map((id) => frame('targets', { slo_id: id }, 0.9)),
         frame('current', { slo_id: 'a' }, 0.95),
         frame('current', { slo_id: 'c' }, 0.8),
       ])
@@ -99,13 +101,13 @@ it('rounds down, so a missed target does not read as met', () => {
 
 it('reads the groups only when the panel shows them', () => {
   expect(oneSloQueries('a"b', false).map((q) => q.refId)).not.toContain('groups');
-  expect(oneSloQueries('a"b', true).at(-1)?.expr).toBe(
+  expect(oneSloQueries('a"b', true).at(-1)?.expr).toContain(
     'last_over_time(oodle_slo_group_sli_ratio{slo_id="a\\"b"}[15m])'
   );
 });
 
 it('joins the values of a list to the SLOs that the search selects', () => {
-  expect(listQueries(['env="prod"'])[1].expr).toBe(
-    'last_over_time(oodle_slo_sli_ratio{}[15m]) and on (slo_id) last_over_time(oodle_slo_info{env="prod"}[15m])'
-  );
+  const [info, current] = listQueries(['env="prod"']).map((q) => q.expr);
+  expect(info).toContain('slo_primary_window!="", env="prod"}');
+  expect(current).toBe(`last_over_time(oodle_slo_sli_ratio{}[15m]) and on (slo_id) ${info}`);
 });
