@@ -44,6 +44,7 @@ const histogramPanel = async () =>
   await import(/* webpackChunkName: "histogramPanel" */ 'app/plugins/panel/histogram/module');
 const eventsPanel = async () =>
   await import(/* webpackChunkName: "eventsPanel" */ 'app/plugins/panel/events/module');
+const sloPanel = async () => await import(/* webpackChunkName: "sloPanel" */ 'app/plugins/panel/slo/module');
 const livePanel = async () => await import(/* webpackChunkName: "livePanel" */ 'app/plugins/panel/live/module');
 const logsPanel = async () => await import(/* webpackChunkName: "logsPanel" */ 'app/plugins/panel/logs/module');
 const newsPanel = async () => await import(/* webpackChunkName: "newsPanel" */ 'app/plugins/panel/news/module');
@@ -119,6 +120,7 @@ const builtInPlugins: Record<string, System.Module | (() => Promise<System.Modul
   'core:plugin/histogram': histogramPanel,
   'core:plugin/radialbar': radialBar,
   'core:plugin/events': eventsPanel,
+  'core:plugin/slo': sloPanel,
 };
 
 export default builtInPlugins;

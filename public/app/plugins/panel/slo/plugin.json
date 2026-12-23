@@ -1,0 +1,19 @@
+{
+  "type": "panel",
+  "name": "SLO",
+  "id": "slo",
+
+  "skipDataQuery": true,
+
+  "info": {
+    "description": "Status and error budget of one SLO, or a list of SLOs",
+    "author": {
+      "name": "Oodle",
+      "url": "https://oodle.ai"
+    },
+    "logos": {
+      "small": "img/icn-slo-panel.svg",
+      "large": "img/icn-slo-panel.svg"
+    }
+  }
+}

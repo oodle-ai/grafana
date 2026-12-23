@@ -242,6 +242,8 @@ func verifyCorePluginCatalogue(t *testing.T, ctx context.Context, ps *pluginstor
 		"xychart":        {},
 		"datagrid":       {},
 		"radialbar":      {},
+		"events":         {},
+		"slo":            {},
 	}
 
 	expDataSources := map[string]struct{}{
