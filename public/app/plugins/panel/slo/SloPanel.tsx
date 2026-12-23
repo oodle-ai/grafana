@@ -75,8 +75,8 @@ const WindowBlock = ({ status, showErrorBudget }: { status: SloStatus; showError
             <dt>Budget left</dt>
             <dd>
               <Budget status={status} />
-              {status.budgetAmount && ` (${status.budgetAmount})`}
             </dd>
+            {status.budgetAmount && <dd>({status.budgetAmount})</dd>}
           </div>
         )}
         <div>
@@ -297,7 +297,7 @@ const getStyles = (theme: GrafanaTheme2) => {
       flexGrow: 1,
       display: 'grid',
       gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-      alignItems: 'center',
+      alignContent: 'center',
       gap: theme.spacing(1),
     }),
     block: css({ textAlign: 'center' }),
@@ -310,7 +310,15 @@ const getStyles = (theme: GrafanaTheme2) => {
     facts: css({
       margin: 0,
       fontSize: theme.typography.bodySmall.fontSize,
-      '> div': { display: 'flex', justifyContent: 'center', alignItems: 'center', gap: theme.spacing(0.75) },
+      // In a narrow block, the amount goes to a line of its own.
+      '> div': {
+        display: 'flex',
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+        alignItems: 'center',
+        columnGap: theme.spacing(0.75),
+        whiteSpace: 'nowrap',
+      },
       dt: { color: theme.colors.text.secondary, fontWeight: theme.typography.fontWeightRegular },
       dd: { margin: 0, fontVariantNumeric: 'tabular-nums' },
     }),
