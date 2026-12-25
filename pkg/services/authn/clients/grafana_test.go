@@ -64,7 +64,35 @@ func TestGrafana_AuthenticateProxy(t *testing.T) {
 			},
 		},
 		{
-			desc:     "should map role to request org when org header is set",
+			desc:     "should map role to the org of the proxy header",
+			username: "test@test.com",
+			req:      &authn.Request{OrgID: 42, HTTPRequest: &http.Request{Header: http.Header{proxyOrgIDHeader: {"42"}}}},
+			additional: map[string]string{
+				proxyFieldRole: "Editor",
+			},
+			proxyProperty: "email",
+			expectedIdentity: &authn.Identity{
+				OrgRoles:        map[int64]org.RoleType{42: org.RoleEditor},
+				Login:           "test@test.com",
+				Email:           "test@test.com",
+				AuthenticatedBy: login.AuthProxyAuthModule,
+				AuthID:          "test@test.com",
+				ClientParams: authn.ClientParams{
+					SyncUser:             true,
+					SyncTeams:            true,
+					AllowSignUp:          true,
+					FetchSyncedUser:      true,
+					SyncOrgRoles:         true,
+					AdditiveSyncOrgRoles: true,
+					LookUpParams: login.UserLookupParams{
+						Email: strPtr("test@test.com"),
+						Login: strPtr("test@test.com"),
+					},
+				},
+			},
+		},
+		{
+			desc:     "should not map role to an org that only the request names",
 			username: "test@test.com",
 			req:      &authn.Request{OrgID: 42, HTTPRequest: &http.Request{Header: map[string][]string{}}},
 			additional: map[string]string{
@@ -72,7 +100,7 @@ func TestGrafana_AuthenticateProxy(t *testing.T) {
 			},
 			proxyProperty: "email",
 			expectedIdentity: &authn.Identity{
-				OrgRoles:        map[int64]org.RoleType{42: org.RoleEditor},
+				OrgRoles:        map[int64]org.RoleType{1: org.RoleEditor},
 				Login:           "test@test.com",
 				Email:           "test@test.com",
 				AuthenticatedBy: login.AuthProxyAuthModule,

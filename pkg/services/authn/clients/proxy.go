@@ -37,6 +37,9 @@ const (
 	proxyCachePrefix      = "authn-proxy-sync-ttl"
 	proxyCacheKeySep      = "\x00"
 	proxyCacheKeyValueSep = "="
+
+	// proxyOrgIDHeader is the header that the auth proxy sets to the org of the user.
+	proxyOrgIDHeader = "X-Grafana-Org-Id"
 )
 
 var proxyFields = [...]string{proxyFieldName, proxyFieldEmail, proxyFieldLogin, proxyFieldRole, proxyFieldGroups}
@@ -46,6 +49,7 @@ var (
 	errEmptyProxyHeader   = errutil.Unauthorized("auth-proxy.empty-header")
 	errInvalidProxyHeader = errutil.Internal("auth-proxy.invalid-proxy-header")
 	errInvalidProxySecret = errutil.Unauthorized("auth-proxy.invalid-secret")
+	errProxyOrgMismatch   = errutil.Forbidden("auth-proxy.org-mismatch", errutil.WithPublicMessage("You do not have access to this organization"))
 )
 
 // proxySecretRequests counts auth proxy requests by the result of the secret
@@ -113,6 +117,11 @@ func (c *Proxy) Authenticate(ctx context.Context, r *authn.Request) (*authn.Iden
 		return nil, errEmptyProxyHeader.Errorf("no username provided in auth proxy header")
 	}
 
+	// Check before the cache, because a cached user skips the org sync.
+	if orgID := orgIDFromProxyHeader(r); orgID > 0 && r.OrgID != orgID {
+		return nil, errProxyOrgMismatch.Errorf("request is for org %d, but the auth proxy gave org %d", r.OrgID, orgID)
+	}
+
 	additional := getAdditionalProxyHeaders(r, c.cfg)
 	cacheKey, ok := getProxyCacheKey(username, additional, r.OrgID)
 
@@ -138,6 +147,20 @@ func (c *Proxy) Authenticate(ctx context.Context, r *authn.Request) (*authn.Iden
 	}
 
 	return nil, clientErr
+}
+
+// orgIDFromProxyHeader returns the org that the auth proxy gave, or 0 if it gave
+// none. The org of the request (r.OrgID) can also come from the URL, which the
+// user controls, so it must not decide which org the user belongs to.
+func orgIDFromProxyHeader(r *authn.Request) int64 {
+	if r.HTTPRequest == nil {
+		return 0
+	}
+	id, err := strconv.ParseInt(r.HTTPRequest.Header.Get(proxyOrgIDHeader), 10, 64)
+	if err != nil || id < 0 {
+		return 0
+	}
+	return id
 }
 
 // checkSecret checks the secret that the auth proxy sends, and removes it from
