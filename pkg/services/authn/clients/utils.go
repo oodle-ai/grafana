@@ -25,9 +25,9 @@ func getRoles(cfg *setting.Cfg, extract roleExtractor) (map[int64]org.RoleType, 
 	return orgRoles, isGrafanaAdmin, nil
 }
 
-// getRolesForOrg maps the extracted role to requestOrgID if > 0,
+// getRolesForOrg maps the extracted role to proxyOrgID if > 0,
 // otherwise falls back to cfg.DefaultOrgID().
-func getRolesForOrg(cfg *setting.Cfg, requestOrgID int64, extract roleExtractor) (map[int64]org.RoleType, *bool, error) {
+func getRolesForOrg(cfg *setting.Cfg, proxyOrgID int64, extract roleExtractor) (map[int64]org.RoleType, *bool, error) {
 	role, isGrafanaAdmin, err := extract()
 	orgRoles := make(map[int64]org.RoleType, 0)
 	if err != nil {
@@ -38,7 +38,7 @@ func getRolesForOrg(cfg *setting.Cfg, requestOrgID int64, extract roleExtractor)
 		return orgRoles, nil, nil
 	}
 
-	targetOrgID := requestOrgID
+	targetOrgID := proxyOrgID
 	if targetOrgID <= 0 {
 		targetOrgID = cfg.DefaultOrgID()
 	}

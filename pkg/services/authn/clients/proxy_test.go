@@ -318,3 +318,46 @@ func TestProxy_AuthenticateSecret(t *testing.T) {
 		})
 	}
 }
+
+func TestProxy_AuthenticateOrg(t *testing.T) {
+	tests := []struct {
+		desc        string
+		header      string
+		requestOrg  int64
+		expectedErr error
+	}{
+		{desc: "the request is for the org of the proxy", header: "4", requestOrg: 4},
+		{desc: "the request is for a different org", header: "4", requestOrg: 3, expectedErr: errProxyOrgMismatch},
+		{desc: "the proxy gives no org", requestOrg: 3},
+		{desc: "the org of the proxy is not a number", header: "a", requestOrg: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.desc, func(t *testing.T) {
+			cfg := setting.NewCfg()
+			cfg.AuthProxy.HeaderName = "X-Username"
+			cfg.AuthProxy.SyncTTL = 15
+
+			h := http.Header{"X-Username": {"johndoe"}}
+			if tt.header != "" {
+				h.Set(proxyOrgIDHeader, tt.header)
+			}
+			req := &authn.Request{OrgID: tt.requestOrg, HTTPRequest: &http.Request{Header: h, RemoteAddr: "127.0.0.1:333"}}
+
+			// The user is in the cache for the org of the request, so this
+			// also shows that the cache does not skip the check.
+			cacheKey, ok := getProxyCacheKey("johndoe", map[string]string{}, tt.requestOrg)
+			require.True(t, ok)
+			cache := &fakeCache{data: map[string][]byte{cacheKey: []byte("1")}}
+
+			c, err := ProvideProxy(cfg, cache, tracing.InitializeTracerForTest(), authntest.MockProxyClient{})
+			require.NoError(t, err)
+			identity, err := c.Authenticate(context.Background(), req)
+			assert.ErrorIs(t, err, tt.expectedErr)
+			if tt.expectedErr != nil {
+				assert.Nil(t, identity)
+				return
+			}
+			assert.Equal(t, tt.requestOrg, identity.OrgID)
+		})
+	}
+}
