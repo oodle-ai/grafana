@@ -1,0 +1,15 @@
+{
+  "type": "datasource",
+  "name": "Oodle RUM",
+  "id": "oodle-rum-datasource",
+  "category": "other",
+  "metrics": true,
+  "backend": false,
+  "alerting": false,
+  "annotations": false,
+  "info": {
+    "description": "Counts and measures of the RUM events of this Oodle instance",
+    "author": { "name": "Oodle" },
+    "logos": { "small": "img/rum.svg", "large": "img/rum.svg" }
+  }
+}
