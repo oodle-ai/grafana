@@ -269,6 +269,7 @@ func verifyCorePluginCatalogue(t *testing.T, ctx context.Context, ps *pluginstor
 		"zipkin":                           {},
 		"grafana-pyroscope-datasource":     {},
 		"parca":                            {},
+		"oodle-rum-datasource":             {},
 	}
 
 	expApps := map[string]struct{}{
