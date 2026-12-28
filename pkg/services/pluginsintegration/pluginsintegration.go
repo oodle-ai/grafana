@@ -203,6 +203,10 @@ func CreateMiddlewares(cfg *setting.Cfg, oAuthTokenService oauthtoken.OAuthToken
 		middlewares = append(middlewares, clientmiddleware.NewAWSServerCredentialsMiddleware(cfg.AWSServerCredentialsBlockedAccounts))
 	}
 	if guard := netguard.New(cfg.DataProxyBlockInternalAddresses, cfg.DataProxyInternalAddressAllowedUIDs, cfg.DataProxyInternalAddressAllowedHosts); guard != nil {
+		if cfg.DataProxyInternalAddressAgentGateway == "" {
+			log.New("plugins.netguard").Warn("Internal addresses are blocked and no agent gateway is set, so a Postgres datasource cannot connect through an agent",
+				"setting", "dataproxy.internal_address_agent_gateway")
+		}
 		middlewares = append(middlewares, clientmiddleware.NewInternalAddressMiddleware(guard))
 	}
 

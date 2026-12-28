@@ -111,7 +111,7 @@ func newMSSQL(ctx context.Context, driverName string, userFacingDefaultError str
 	} else if guard := netguard.FromContext(ctx).Dialer(settings.UID, 0, 0); guard != nil {
 		// The connector also uses this dialer for the SQL Server Browser
 		// lookup and for a server that the first one routes to.
-		connector.Dialer = guard
+		connector.Dialer = guardedDialer{guard}
 	}
 
 	config := sqleng.DataPluginConfiguration{

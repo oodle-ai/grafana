@@ -3,8 +3,8 @@ package clientmiddleware
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -14,12 +14,15 @@ import (
 	"github.com/grafana/grafana/pkg/tsdb/netguard"
 )
 
-// connectGuardedPlugins are the core datasources that connect to their URL
-// through the netguard dialer. The dialer is the stronger check, so the
-// middleware does not resolve their URL again on each request.
+// connectGuardedPlugins are the datasources that connect to their URL through
+// a guarded dialer: the core ones, and the OpenSearch plugin of this
+// repository, which has the same guard in its own process. The dialer is the
+// stronger check, so the middleware does not resolve their URL again on each
+// request. Do not add a plugin whose own code does not have the guard.
 var connectGuardedPlugins = map[string]struct{}{
 	"elasticsearch":                    {},
 	"grafana-azure-monitor-datasource": {},
+	"grafana-opensearch-datasource":    {},
 	"grafana-postgresql-datasource":    {},
 	"grafana-pyroscope-datasource":     {},
 	"graphite":                         {},
@@ -59,6 +62,9 @@ var (
 // not connect through the netguard dialer: a plugin that runs in its own
 // process, and the AWS and Google datasources, which can have more addresses
 // in their settings.
+//
+// It also checks a plugin that uses the secure socks proxy. Grafana cannot see
+// if such a plugin connects through the proxy or directly.
 func NewInternalAddressMiddleware(guard *netguard.Guard) backend.HandlerMiddleware {
 	return backend.HandlerMiddlewareFunc(func(next backend.Handler) backend.Handler {
 		return &InternalAddressMiddleware{BaseHandler: backend.NewBaseHandler(next), guard: guard}
@@ -75,7 +81,8 @@ func (m *InternalAddressMiddleware) check(ctx context.Context, pCtx backend.Plug
 	if ds == nil {
 		return nil
 	}
-	if _, ok := connectGuardedPlugins[pCtx.PluginID]; !ok {
+	_, connectGuarded := connectGuardedPlugins[pCtx.PluginID]
+	if !connectGuarded {
 		if err := m.guard.CheckURL(ctx, ds.UID, ds.URL); err != nil {
 			return err
 		}
@@ -87,13 +94,21 @@ func (m *InternalAddressMiddleware) check(ctx context.Context, pCtx backend.Plug
 		ProxyURL        any `json:"proxyUrl"`
 		ServiceEndpoint any `json:"serviceEndpoint"`
 		TokenURI        any `json:"tokenUri"`
+		// The names that other plugins use in place of the datasource URL.
+		Host   any `json:"host"`
+		Server any `json:"server"`
+		URL    any `json:"url"`
 	}
 	if m.guard == nil || len(ds.JSONData) == 0 {
 		return nil
 	}
 	_ = json.Unmarshal(ds.JSONData, &settings)
 	names, isCloud := cloudPlugins[pCtx.PluginID]
-	for _, v := range []any{settings.Endpoint, settings.ProxyURL, settings.ServiceEndpoint, settings.TokenURI} {
+	values := []any{settings.Endpoint, settings.ProxyURL, settings.ServiceEndpoint, settings.TokenURI}
+	if !connectGuarded && !isCloud {
+		values = append(values, settings.Host, settings.Server, settings.URL)
+	}
+	for _, v := range values {
 		address, _ := v.(string)
 		if address = strings.TrimSpace(address); address == "" {
 			continue
@@ -122,6 +137,15 @@ func hostname(address string) string {
 	return strings.ToLower(u.Hostname())
 }
 
+// statusOf returns the status for an error of check. An address without a DNS
+// answer is a failure that can pass, and not a refusal.
+func statusOf(err error) backend.Status {
+	if errors.Is(err, netguard.ErrUnresolved) {
+		return backend.StatusBadGateway
+	}
+	return backend.StatusForbidden
+}
+
 func (m *InternalAddressMiddleware) QueryData(ctx context.Context, req *backend.QueryDataRequest) (*backend.QueryDataResponse, error) {
 	if req == nil {
 		return m.BaseHandler.QueryData(ctx, req)
@@ -130,7 +154,7 @@ func (m *InternalAddressMiddleware) QueryData(ctx context.Context, req *backend.
 		resp := backend.NewQueryDataResponse()
 		for _, q := range req.Queries {
 			r := backend.ErrorResponseWithErrorSource(backend.DownstreamError(err))
-			r.Status = backend.StatusForbidden
+			r.Status = statusOf(err)
 			resp.Responses[q.RefID] = r
 		}
 		return resp, nil
@@ -145,7 +169,7 @@ func (m *InternalAddressMiddleware) CallResource(ctx context.Context, req *backe
 	if err := m.check(ctx, req.PluginContext); err != nil {
 		body, _ := json.Marshal(map[string]string{"message": err.Error()})
 		return sender.Send(&backend.CallResourceResponse{
-			Status:  http.StatusForbidden,
+			Status:  int(statusOf(err)),
 			Headers: map[string][]string{"Content-Type": {"application/json"}},
 			Body:    body,
 		})

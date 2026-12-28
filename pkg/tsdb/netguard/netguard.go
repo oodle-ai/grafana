@@ -46,6 +46,11 @@ const (
 // refuses.
 var ErrInternalAddress = errors.New("datasource address is in a private or internal network")
 
+// ErrUnresolved is the error for an address that has no DNS answer. The guard
+// cannot check it, so the request must not continue, but the address is not
+// known to be internal and a later try can succeed.
+var ErrUnresolved = errors.New("cannot resolve the datasource address")
+
 // specialPrefixes are ranges that netip does not count as private but that
 // must not be reached: carrier-grade NAT, which cloud networks and Kubernetes
 // overlays use; "this network"; the IETF, test and benchmark ranges; the
@@ -256,7 +261,8 @@ func (d *Dialer) Dial(network, address string) (net.Conn, error) {
 }
 
 // CheckURL resolves the host of a datasource URL and returns
-// ErrInternalAddress if one of its addresses is internal.
+// ErrInternalAddress if one of its addresses is internal, or ErrUnresolved if
+// it cannot tell.
 //
 // Use it only for a datasource whose connections Grafana does not open, such
 // as a plugin that runs in its own process. It is weaker than the Dialer: it
@@ -286,7 +292,7 @@ func (g *Guard) CheckURL(ctx context.Context, uid, raw string) error {
 	defer cancel()
 	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 	if err != nil {
-		return fmt.Errorf("cannot resolve the datasource address: %w", err)
+		return fmt.Errorf("%w: %w", ErrUnresolved, err)
 	}
 	for _, addr := range addrs {
 		if IsBlockedAddr(addr) {

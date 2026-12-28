@@ -7,7 +7,7 @@ import {
   PanelPluginMeta,
   toDataFrame,
 } from '@grafana/data';
-import { setBackendSrv } from '@grafana/runtime';
+import { locationService, setBackendSrv } from '@grafana/runtime';
 import config, { getConfig } from 'app/core/config';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { getActions } from 'app/features/actions/utils';
@@ -24,6 +24,7 @@ import { getDashboardSnapshotSrv } from './SnapshotSrv';
 import {
   isPanelAllowed,
   isSharedDashboardRestricted,
+  page,
   resetSharedDashboardRestrictions,
   restrictSharedDashboard,
 } from './sharedDashboardRestrictions';
@@ -112,6 +113,33 @@ describe('sharedDashboardRestrictions', () => {
     expect(modelsOfActions()).toEqual([]);
     callApi({ endpoint: '/api/test', method: HttpRequestMethod.POST } as Parameters<typeof callApi>[0]);
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['/dashboard/snapshot/other', false],
+    ['/dashboard/snapshot/key?viewPanel=1', false],
+    ['/public-dashboards/token', false],
+    ['/d/token', true],
+    ['/dashboard/snapshots', true],
+    ['/', true],
+  ])('navigation to %s loads the page again: %s', (url, reloads) => {
+    const reload = jest.spyOn(page, 'reload').mockImplementation(() => {});
+    locationService.push('/dashboard/snapshot/key');
+    restrictSharedDashboard();
+    locationService.push(url);
+
+    expect(reload).toHaveBeenCalledTimes(reloads ? 1 : 0);
+    // Only the page load ends the restrictions.
+    expect(isSharedDashboardRestricted()).toBe(true);
+    expect(isPanelAllowed(external)).toBe(false);
+  });
+
+  it('does not load the page again after a normal dashboard', () => {
+    const reload = jest.spyOn(page, 'reload').mockImplementation(() => {});
+    locationService.push('/d/a');
+    locationService.push('/d/b');
+
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it.each([
