@@ -33,6 +33,7 @@ func readDataProxySettings(iniFile *ini.File, cfg *Cfg) error {
 	cfg.DataProxyInternalAddressAllowedHosts = util.SplitString(
 		dataproxy.Key("internal_address_allowed_hosts").String(),
 	)
+	cfg.DataProxyInternalAddressAgentGateway = dataproxy.Key("internal_address_agent_gateway").String()
 
 	cfg.DataProxyRestrictForwardedCookies = dataproxy.Key("restrict_forwarded_cookies").MustBool(false)
 	cfg.DataProxyForwardedCookiesAllowlist = util.SplitString(

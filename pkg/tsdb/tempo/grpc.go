@@ -16,6 +16,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+
+	"github.com/grafana/grafana/pkg/tsdb/netguard"
 )
 
 var logger = backend.NewLoggerWith("logger", "tsdb.tempo")
@@ -131,6 +133,10 @@ func getDialOpts(ctx context.Context, settings backend.DataSourceInstanceSetting
 			default:
 				return conn, nil
 			}
+		}))
+	} else if guard := netguard.FromContext(ctx).Dialer(settings.UID, 0, 0); guard != nil {
+		dialOps = append(dialOps, grpc.WithContextDialer(func(ctx context.Context, host string) (net.Conn, error) {
+			return guard.DialContext(ctx, "tcp", host)
 		}))
 	}
 

@@ -17,6 +17,8 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
+
+	"github.com/grafana/grafana/pkg/tsdb/netguard"
 )
 
 type client struct {
@@ -29,15 +31,15 @@ func (c *client) FlightClient() flight.Client {
 	return c.Client.Client
 }
 
-func newFlightSQLClient(addr string, metadata metadata.MD, secure bool, tlsConfig *httpclient.TLSOptions, proxyClient proxy.Client) (*client, error) {
-	dialOptions, err := grpcDialOptions(secure, tlsConfig, proxyClient)
+func newFlightSQLClient(addr string, metadata metadata.MD, secure bool, tlsConfig *httpclient.TLSOptions, proxyClient proxy.Client, guard *netguard.Dialer) (*client, error) {
+	dialOptions, err := grpcDialOptions(secure, tlsConfig, proxyClient, guard)
 	if err != nil {
 		return nil, fmt.Errorf("grpc dial options: %s", err)
 	}
 
-	// If the secure socks proxy is enabled, we add the passthrough scheme. Otherwise, we use the raw address.
+	// If the secure socks proxy or the internal address guard is enabled, we add the passthrough scheme. Otherwise, we use the raw address.
 	// This ensures the address is passed directly to the transport rather than trying to resolve via DNS.
-	if proxyClient.SecureSocksProxyEnabled() {
+	if proxyClient.SecureSocksProxyEnabled() || guard != nil {
 		addr = fmt.Sprintf("passthrough:///%s", addr)
 	}
 	fsqlClient, err := flightsql.NewClient(addr, nil, nil, dialOptions...)
@@ -47,7 +49,7 @@ func newFlightSQLClient(addr string, metadata metadata.MD, secure bool, tlsConfi
 	return &client{Client: fsqlClient, md: metadata}, nil
 }
 
-func grpcDialOptions(secure bool, tlsConfig *httpclient.TLSOptions, proxyClient proxy.Client) ([]grpc.DialOption, error) {
+func grpcDialOptions(secure bool, tlsConfig *httpclient.TLSOptions, proxyClient proxy.Client, guard *netguard.Dialer) ([]grpc.DialOption, error) {
 	dialOptions := []grpc.DialOption{}
 	secureDialOpt := grpc.WithTransportCredentials(insecure.NewCredentials())
 
@@ -82,6 +84,10 @@ func grpcDialOptions(secure bool, tlsConfig *httpclient.TLSOptions, proxyClient 
 			default:
 				return conn, nil
 			}
+		}))
+	} else if guard != nil {
+		dialOptions = append(dialOptions, grpc.WithContextDialer(func(ctx context.Context, host string) (net.Conn, error) {
+			return guard.DialContext(ctx, "tcp", host)
 		}))
 	}
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"reflect"
 	"strconv"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	"github.com/grafana/grafana/pkg/tsdb/mysql/sqleng"
+	"github.com/grafana/grafana/pkg/tsdb/netguard"
 )
 
 const (
@@ -33,6 +35,15 @@ const (
 
 func characterEscape(s string, escapeChar string) string {
 	return strings.ReplaceAll(s, escapeChar, url.QueryEscape(escapeChar))
+}
+
+// withDefaultPort adds the MySQL port to an address that has none. The driver
+// does this only for its own "tcp" network, not for a registered one.
+func withDefaultPort(addr string) string {
+	if _, _, err := net.SplitHostPort(addr); err != nil {
+		return net.JoinHostPort(addr, "3306")
+	}
+	return addr
 }
 
 func NewInstanceSettings(logger log.Logger) datasource.InstanceFactoryFunc {
@@ -90,6 +101,16 @@ func NewInstanceSettings(logger log.Logger) datasource.InstanceFactoryFunc {
 			// UID is only unique per org, the only way to ensure uniqueness is to do it by connection information
 			uniqueIdentifier := dsInfo.User + dsInfo.DecryptedSecureJSONData["password"] + dsInfo.URL + dsInfo.Database
 			protocol, err = registerProxyDialerContext(protocol, uniqueIdentifier, dialer)
+			if err != nil {
+				return nil, err
+			}
+		} else if guard := netguard.FromContext(ctx).Dialer(settings.UID, 0, 0); guard != nil {
+			if protocol == "tcp" {
+				dsInfo.URL = withDefaultPort(dsInfo.URL)
+			}
+			// The dialer depends only on the UID, so datasources of
+			// different orgs with the same UID can share it.
+			protocol, err = registerProxyDialerContext(protocol, "guard-"+protocol+"-"+settings.UID, guard)
 			if err != nil {
 				return nil, err
 			}

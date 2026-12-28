@@ -261,6 +261,8 @@ export interface GrafanaConfig {
   loginError?: string;
   viewersCanEdit: boolean;
   disableSanitizeHtml: boolean;
+  restrictSharedDashboards?: boolean;
+  sharedDashboardsAllowedPanels?: string[];
   trustedTypesDefaultPolicyEnabled: boolean;
   cspReportOnlyEnabled: boolean;
   expressionsEnabled: boolean;

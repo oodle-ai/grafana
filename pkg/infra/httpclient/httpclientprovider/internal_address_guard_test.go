@@ -14,6 +14,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/validations"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/tsdb/netguard"
 )
 
 const (
@@ -172,6 +173,6 @@ func TestIsBlockedAddr(t *testing.T) {
 		"2606:4700::1111":  false,
 	}
 	for ip, blocked := range cases {
-		require.Equal(t, blocked, isBlockedAddr(netip.MustParseAddr(ip)), ip)
+		require.Equal(t, blocked, netguard.IsBlockedAddr(netip.MustParseAddr(ip)), ip)
 	}
 }

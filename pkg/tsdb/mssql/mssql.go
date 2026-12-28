@@ -27,6 +27,7 @@ import (
 	"github.com/grafana/grafana/pkg/tsdb/mssql/kerberos"
 	"github.com/grafana/grafana/pkg/tsdb/mssql/sqleng"
 	"github.com/grafana/grafana/pkg/tsdb/mssql/utils"
+	"github.com/grafana/grafana/pkg/tsdb/netguard"
 	"github.com/grafana/grafana/pkg/util"
 )
 
@@ -107,6 +108,10 @@ func newMSSQL(ctx context.Context, driverName string, userFacingDefaultError str
 		}
 		// update the mssql dialer with the proxy dialer
 		connector.Dialer = (mssqlDialer)
+	} else if guard := netguard.FromContext(ctx).Dialer(settings.UID, 0, 0); guard != nil {
+		// The connector also uses this dialer for the SQL Server Browser
+		// lookup and for a server that the first one routes to.
+		connector.Dialer = guard
 	}
 
 	config := sqleng.DataPluginConfiguration{

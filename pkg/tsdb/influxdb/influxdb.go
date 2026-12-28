@@ -17,6 +17,8 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/tsdb/influxdb/influxql"
 	"github.com/grafana/grafana/pkg/tsdb/influxdb/models"
+
+	"github.com/grafana/grafana/pkg/tsdb/netguard"
 )
 
 var logger log.Logger = log.New("tsdb.influxdb")
@@ -90,6 +92,7 @@ func newInstanceSettings(httpClientProvider httpclient.Provider) datasource.Inst
 			Timeout:       opts.Timeouts.Timeout,
 			ProxyClient:   proxyClient,
 			TLSConfig:     opts.TLS,
+			Guard:         netguard.FromContext(ctx).Dialer(settings.UID, 0, 0),
 		}
 		return model, nil
 	}

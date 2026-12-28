@@ -221,6 +221,8 @@ type FrontendSettingsDTO struct {
 	ExternalUserMngAnalyticsParams      string              `json:"externalUserMngAnalyticsParams"`
 	ViewersCanEdit                      bool                `json:"viewersCanEdit"`
 	DisableSanitizeHtml                 bool                `json:"disableSanitizeHtml"`
+	RestrictSharedDashboards            bool                `json:"restrictSharedDashboards"`
+	SharedDashboardsAllowedPanels       []string            `json:"sharedDashboardsAllowedPanels"`
 	TrustedTypesDefaultPolicyEnabled    bool                `json:"trustedTypesDefaultPolicyEnabled"`
 	CSPReportOnlyEnabled                bool                `json:"cspReportOnlyEnabled"`
 	EnableFrontendSandboxForPlugins     []string            `json:"enableFrontendSandboxForPlugins"`

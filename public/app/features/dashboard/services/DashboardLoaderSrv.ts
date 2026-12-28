@@ -19,6 +19,7 @@ import { DashboardVersionError, DashboardWithAccessInfo } from '../api/types';
 
 import { getDashboardSrv } from './DashboardSrv';
 import { getDashboardSnapshotSrv } from './SnapshotSrv';
+import { restrictSharedDashboard } from './sharedDashboardRestrictions';
 
 interface DashboardLoaderSrvLike<T> {
   loadDashboard(
@@ -127,6 +128,7 @@ export class DashboardLoaderSrv extends DashboardLoaderSrvBase<DashboardDTO> {
     } else if (type === 'snapshot' && slug) {
       promise = getDashboardSnapshotSrv().getSnapshot(slug);
     } else if (type === 'public' && uid) {
+      restrictSharedDashboard();
       promise = backendSrv.getPublicDashboardByUid(uid).then((result) => {
         return result;
       });
@@ -193,6 +195,7 @@ export class DashboardLoaderSrvV2 extends DashboardLoaderSrvBase<DashboardWithAc
     if (type === 'script' && slug) {
       promise = this.loadScriptedDashboard(slug).then((r) => ResponseTransformers.ensureV2Response(r));
     } else if (type === 'public' && uid) {
+      restrictSharedDashboard();
       promise = backendSrv.getPublicDashboardByUid(uid).then((result) => {
         return ResponseTransformers.ensureV2Response(result);
       });

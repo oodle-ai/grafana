@@ -64,6 +64,18 @@ func (s *Service) SubscribeStream(ctx context.Context, req *backend.SubscribeStr
 	}, err
 }
 
+func websocketDialer(dsInfo *datasourceInfo) *websocket.Dialer {
+	if dsInfo.guard == nil {
+		return websocket.DefaultDialer
+	}
+	// No proxy from the environment: the guard would check the address of
+	// the proxy and not of the datasource.
+	return &websocket.Dialer{
+		HandshakeTimeout: websocket.DefaultDialer.HandshakeTimeout,
+		NetDialContext:   dsInfo.guard.DialContext,
+	}
+}
+
 // Single instance for each channel (results are shared with all listeners)
 func (s *Service) RunStream(ctx context.Context, req *backend.RunStreamRequest, sender *backend.StreamSender) error {
 	dsInfo, err := s.getDSInfo(ctx, req.PluginContext)
@@ -100,7 +112,7 @@ func (s *Service) RunStream(ctx context.Context, req *backend.RunStreamRequest, 
 	wsurl.RawQuery = params.Encode()
 
 	logger.Info("Connecting to websocket", "url", wsurl)
-	c, r, err := websocket.DefaultDialer.Dial(wsurl.String(), nil)
+	c, r, err := websocketDialer(dsInfo).Dial(wsurl.String(), nil)
 	if err != nil {
 		logger.Error("Error connecting to websocket", "err", err)
 		return fmt.Errorf("error connecting to websocket")

@@ -716,3 +716,23 @@ func TestAWSServerCredentialsSettings(t *testing.T) {
 		require.Equal(t, []string{"111111111111", "222222222222"}, cfg.AWSServerCredentialsBlockedAccounts)
 	})
 }
+
+func TestSharedDashboardRestrictions(t *testing.T) {
+	t.Run("on by default", func(t *testing.T) {
+		cfg := NewCfg()
+		require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../"}))
+
+		assert.True(t, cfg.RestrictSharedDashboards)
+		assert.Empty(t, cfg.SharedDashboardsAllowedPanels)
+	})
+
+	t.Run("reads the settings from the environment", func(t *testing.T) {
+		t.Setenv("GF_PANELS_RESTRICT_SHARED_DASHBOARDS", "false")
+		t.Setenv("GF_PANELS_SHARED_DASHBOARDS_ALLOWED_PANELS", "panel-a, panel-b")
+		cfg := NewCfg()
+		require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../"}))
+
+		assert.False(t, cfg.RestrictSharedDashboards)
+		assert.Equal(t, []string{"panel-a", "panel-b"}, cfg.SharedDashboardsAllowedPanels)
+	})
+}

@@ -42,6 +42,8 @@ type AlertmanagerSrv struct {
 	silenceSvc     SilenceService
 	featureManager featuremgmt.FeatureToggles
 	receiverAuthz  receiversAuthz
+	// executeAlerts is false when this server does not run alert rules.
+	executeAlerts bool
 }
 
 type UnknownReceiverError struct {
@@ -210,6 +212,13 @@ func (srv AlertmanagerSrv) RouteGetReceivers(c *contextmodel.ReqContext) respons
 }
 
 func (srv AlertmanagerSrv) RoutePostTestReceivers(c *contextmodel.ReqContext, body apimodels.TestReceiversConfigBodyParams) response.Response {
+	// Without rule execution no notification has a cause, so the server must
+	// not send one for a test either: a contact point can name any address,
+	// and the server connects to it from its own network.
+	if !srv.executeAlerts {
+		return ErrResp(http.StatusForbidden, errors.New("alert rule execution is off on this server, so it does not send notifications"), "")
+	}
+
 	if err := srv.crypto.ProcessSecureSettings(c.Req.Context(), c.GetOrgID(), body.Receivers); err != nil {
 		var unknownReceiverError UnknownReceiverError
 		if errors.As(err, &unknownReceiverError) {

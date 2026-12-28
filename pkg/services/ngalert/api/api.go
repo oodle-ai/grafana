@@ -124,6 +124,7 @@ func (api *API) RegisterAPIEndpoints(m *metrics.API) {
 				ruleAuthzService,
 			),
 			receiverAuthz: accesscontrol.NewReceiverAccess[ReceiverStatus](api.AccessControl, false),
+			executeAlerts: api.Cfg.UnifiedAlerting.ExecuteAlerts,
 		},
 		convertSrv,
 		api.FeatureManager,

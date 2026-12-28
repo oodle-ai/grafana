@@ -17,6 +17,7 @@ import (
 	"github.com/grafana/grafana/pkg/login/social"
 	"github.com/grafana/grafana/pkg/plugins/auth"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsso"
+	"github.com/grafana/grafana/pkg/tsdb/netguard"
 )
 
 var _ PluginRequestConfigProvider = (*RequestConfigProvider)(nil)
@@ -180,6 +181,10 @@ func (s *RequestConfigProvider) PluginRequestConfig(ctx context.Context, pluginI
 	if s.cfg.DataProxyRowLimit != 0 {
 		m[backend.SQLRowLimit] = strconv.FormatInt(s.cfg.DataProxyRowLimit, 10)
 	}
+
+	netguard.ToConfig(m, s.cfg.DataProxyBlockInternalAddresses,
+		s.cfg.DataProxyInternalAddressAllowedUIDs, s.cfg.DataProxyInternalAddressAllowedHosts,
+		s.cfg.DataProxyInternalAddressAgentGateway)
 
 	m[backend.SQLMaxOpenConnsDefault] = strconv.Itoa(s.cfg.SQLDatasourceMaxOpenConnsDefault)
 	m[backend.SQLMaxIdleConnsDefault] = strconv.Itoa(s.cfg.SQLDatasourceMaxIdleConnsDefault)

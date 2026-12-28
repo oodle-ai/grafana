@@ -22,6 +22,7 @@ import { appEvents } from 'app/core/core';
 import { HttpRequestMethod } from '../../plugins/panel/canvas/panelcfg.gen';
 import { createAbsoluteUrl, RelativeUrl } from '../alerting/unified/utils/url';
 import { getTimeSrv } from '../dashboard/services/TimeSrv';
+import { isSharedDashboardRestricted } from '../dashboard/services/sharedDashboardRestrictions';
 import { getNextRequestId } from '../query/state/PanelQueryRunner';
 
 import { reportActionTrigger } from './analytics';
@@ -65,6 +66,11 @@ export const getActions = (
   visualizationType?: string
 ): Array<ActionModel<Field>> => {
   if (!actions || actions.length === 0) {
+    return [];
+  }
+
+  // The request of an action uses the session of the person who clicks.
+  if (isSharedDashboardRestricted()) {
     return [];
   }
 

@@ -3,6 +3,7 @@ import { BackendSrvRequest, getBackendSrv, getTemplateSrv } from '@grafana/runti
 import { appEvents } from 'app/core/core';
 import { createAbsoluteUrl, RelativeUrl } from 'app/features/alerting/unified/utils/url';
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
+import { isSharedDashboardRestricted } from 'app/features/dashboard/services/sharedDashboardRestrictions';
 
 import { HttpRequestMethod } from '../../panelcfg.gen';
 
@@ -13,6 +14,13 @@ type IsLoadingCallback = (loading: boolean) => void;
 export const callApi = (api: APIEditorConfig, updateLoadingStateCallback?: IsLoadingCallback) => {
   if (!api.endpoint) {
     appEvents.emit(AppEvents.alertError, ['API endpoint is not defined.']);
+    return;
+  }
+
+  // The request uses the session of the person who clicks.
+  if (isSharedDashboardRestricted()) {
+    appEvents.emit(AppEvents.alertError, ['API calls are not available in a shared dashboard.']);
+    updateLoadingStateCallback && updateLoadingStateCallback(false);
     return;
   }
 
