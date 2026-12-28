@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"syscall"
 	"testing"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
@@ -95,4 +96,34 @@ func TestCheckURL(t *testing.T) {
 	require.ErrorIs(t, err, ErrInternalAddress)
 	var off *Guard
 	require.NoError(t, off.CheckURL(ctx, "other", "http://127.0.0.1"))
+}
+
+// An error reaches the user, so it must not show an IP address of the network
+// or tell which names exist in it.
+func TestErrorsHideAddresses(t *testing.T) {
+	g := New(true, []string{"allowed"}, []string{"localhost"})
+	ctx := context.Background()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	_, port, err := net.SplitHostPort(l.Addr().String())
+	require.NoError(t, err)
+	require.NoError(t, l.Close())
+
+	_, internal := g.Dialer("other", 0, 0).DialContext(ctx, "tcp", "localhost:"+port)
+	require.ErrorIs(t, internal, ErrInternalAddress)
+	_, missing := g.Dialer("other", 0, 0).DialContext(ctx, "tcp", "a..invalid:80")
+	require.Equal(t, internal, missing, "an internal name and a missing name must look the same")
+
+	_, refused := g.Dialer("allowed", 0, 0).DialContext(ctx, "tcp", "localhost:"+port)
+	require.EqualError(t, refused, "cannot connect to the datasource address: connection refused")
+	require.ErrorIs(t, refused, syscall.ECONNREFUSED)
+	for _, err := range []error{internal, missing, refused} {
+		require.NotRegexp(t, `\d+\.\d+\.\d+|::1|localhost|lookup`, err.Error())
+	}
+
+	require.Equal(t, internal, g.CheckURL(ctx, "other", "http://localhost"))
+	require.Equal(t, internal, g.CheckURL(ctx, "other", "http://a..invalid"))
+	stopped, cancel := context.WithCancel(ctx)
+	cancel()
+	require.Equal(t, ErrUnresolved, g.CheckURL(stopped, "other", "http://a.invalid"))
 }

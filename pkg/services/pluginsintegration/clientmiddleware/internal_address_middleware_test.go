@@ -82,15 +82,17 @@ func TestInternalAddressMiddleware(t *testing.T) {
 	}
 }
 
-// The name is not a valid DNS name, so the test needs no network.
+// The canceled context makes the DNS lookup fail, so the test needs no network.
 func TestInternalAddressMiddlewareUnresolved(t *testing.T) {
 	guard := netguard.New(true, nil, nil)
 	cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewInternalAddressMiddleware(guard)))
 	pCtx := backend.PluginContext{PluginID: "external-datasource", DataSourceInstanceSettings: &backend.DataSourceInstanceSettings{
-		UID: "a", URL: "http://a..invalid",
+		UID: "a", URL: "http://a.invalid",
 	}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
 
-	resp, err := cdt.MiddlewareHandler.QueryData(context.Background(), &backend.QueryDataRequest{
+	resp, err := cdt.MiddlewareHandler.QueryData(ctx, &backend.QueryDataRequest{
 		PluginContext: pCtx, Queries: []backend.DataQuery{{RefID: "A"}},
 	})
 	require.NoError(t, err)
@@ -99,7 +101,7 @@ func TestInternalAddressMiddlewareUnresolved(t *testing.T) {
 	require.Equal(t, backend.StatusBadGateway, resp.Responses["A"].Status)
 
 	var got *backend.CallResourceResponse
-	require.NoError(t, cdt.MiddlewareHandler.CallResource(context.Background(), &backend.CallResourceRequest{PluginContext: pCtx},
+	require.NoError(t, cdt.MiddlewareHandler.CallResource(ctx, &backend.CallResourceRequest{PluginContext: pCtx},
 		backend.CallResourceResponseSenderFunc(func(r *backend.CallResourceResponse) error { got = r; return nil })))
 	require.Nil(t, cdt.CallResourceReq, "the request must not continue")
 	require.Equal(t, http.StatusBadGateway, got.Status)

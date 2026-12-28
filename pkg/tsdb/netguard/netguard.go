@@ -44,11 +44,15 @@ const (
 
 // ErrInternalAddress is the error for a datasource connection that the guard
 // refuses.
-var ErrInternalAddress = errors.New("datasource address is in a private or internal network")
+//
+// It holds no address and no DNS answer. A user can enter any name, so a
+// message with the answer would show the names and addresses of the network.
+// For the same reason a name that does not exist gives this error too. The log
+// of the server has the details.
+var ErrInternalAddress = errors.New("datasource address does not exist, or is in a private or internal network")
 
-// ErrUnresolved is the error for an address that has no DNS answer. The guard
-// cannot check it, so the request must not continue, but the address is not
-// known to be internal and a later try can succeed.
+// ErrUnresolved is the error for a DNS failure. The guard cannot check the
+// address, so the request must not continue, but a later try can succeed.
 var ErrUnresolved = errors.New("cannot resolve the datasource address")
 
 // specialPrefixes are ranges that netip does not count as private but that
@@ -101,16 +105,57 @@ func IsBlockedAddr(addr netip.Addr) bool {
 func control(_, address string, _ syscall.RawConn) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
-		return fmt.Errorf("%w: cannot parse %q", ErrInternalAddress, address)
+		return refuse("cannot parse the address", address)
 	}
 	addr, err := netip.ParseAddr(host)
 	if err != nil {
-		return fmt.Errorf("%w: cannot parse %q", ErrInternalAddress, address)
+		return refuse("cannot parse the address", address)
 	}
 	if IsBlockedAddr(addr) {
-		return fmt.Errorf("%w: refused %s", ErrInternalAddress, addr)
+		return refuse("internal address", addr.String())
 	}
 	return nil
+}
+
+// refuse logs the address that the error does not show.
+func refuse(reason, address string) error {
+	backend.Logger.Warn("Refused a datasource connection", "reason", reason, "address", address)
+	return ErrInternalAddress
+}
+
+// hiddenError has the cause for errors.Is and errors.As, but not in its text.
+type hiddenError struct{ cause error }
+
+func (e *hiddenError) Error() string {
+	const text = "cannot connect to the datasource address"
+	var netErr net.Error
+	switch {
+	case errors.Is(e.cause, syscall.ECONNREFUSED):
+		return text + ": connection refused"
+	case errors.As(e.cause, &netErr) && netErr.Timeout():
+		return text + ": timeout"
+	default:
+		return text
+	}
+}
+
+func (e *hiddenError) Unwrap() error { return e.cause }
+
+// hideAddress replaces a dial error, because its text has the IP address of
+// the host and of the DNS server.
+func hideAddress(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, ErrInternalAddress) {
+		return ErrInternalAddress
+	}
+	backend.Logger.Warn("Cannot connect to a datasource", "error", err)
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+		return ErrInternalAddress
+	}
+	return &hiddenError{cause: err}
 }
 
 // Guard holds the datasources that can reach an internal address. A nil Guard
@@ -241,7 +286,7 @@ func (d *Dialer) AllowAgentGateway() *Dialer {
 // caller resolved, or the list of allowed hosts does not match.
 func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	if d.gateway != "" && strings.EqualFold(address, d.gateway) {
-		return d.open.DialContext(ctx, network, address)
+		return dial(ctx, d.open, network, address)
 	}
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
@@ -250,9 +295,17 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 	if exempt, err := d.guard.exempt(d.uid, host); err != nil {
 		return nil, err
 	} else if exempt {
-		return d.open.DialContext(ctx, network, address)
+		return dial(ctx, d.open, network, address)
 	}
-	return d.guarded.DialContext(ctx, network, address)
+	return dial(ctx, d.guarded, network, address)
+}
+
+func dial(ctx context.Context, d *net.Dialer, network, address string) (net.Conn, error) {
+	conn, err := d.DialContext(ctx, network, address)
+	if err != nil {
+		return nil, hideAddress(err)
+	}
+	return conn, nil
 }
 
 // Dial is DialContext for the drivers that have no context.
@@ -284,7 +337,7 @@ func (g *Guard) CheckURL(ctx context.Context, uid, raw string) error {
 	}
 	if addr, err := netip.ParseAddr(host); err == nil {
 		if IsBlockedAddr(addr) {
-			return fmt.Errorf("%w: refused %s", ErrInternalAddress, addr)
+			return refuse("internal address", addr.String())
 		}
 		return nil
 	}
@@ -292,11 +345,14 @@ func (g *Guard) CheckURL(ctx context.Context, uid, raw string) error {
 	defer cancel()
 	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrUnresolved, err)
+		if err = hideAddress(err); errors.Is(err, ErrInternalAddress) {
+			return err
+		}
+		return ErrUnresolved
 	}
 	for _, addr := range addrs {
 		if IsBlockedAddr(addr) {
-			return fmt.Errorf("%w: refused %s", ErrInternalAddress, addr)
+			return refuse("internal address", addr.String())
 		}
 	}
 	return nil
