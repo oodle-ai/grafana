@@ -41,6 +41,15 @@ describe('applyPanelTimeOverrides', () => {
     expect(overrides.timeRange.raw.to).toBe('now');
   });
 
+  it('uses the selected end for an absolute panel range', () => {
+    const { from, to } = dashboardTimeRange;
+    const panel = new PanelModel({ timeFrom: 'end-4h' });
+    const result = applyPanelTimeOverrides(panel, { from, to, raw: { from, to } });
+    expect(result.timeRange.from.valueOf()).toBe(dateTime([2019, 1, 11, 14]).valueOf());
+    expect(result.timeRange.to).toEqual(to);
+    expect(result.timeInfo).toBe('4 hours to time range end');
+  });
+
   it('should apply time shift', () => {
     const panelModel = {
       timeShift: '2h',

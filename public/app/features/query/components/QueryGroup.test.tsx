@@ -122,6 +122,20 @@ describe('QueryGroup', () => {
     expect(addExpressionButton).not.toBeInTheDocument();
   });
 
+  it('accepts a range end only for relative time', async () => {
+    const { props } = renderScenario({ onRunQueries: jest.fn() });
+    await userEvent.click((await screen.findAllByLabelText('Expand query row'))[0]);
+    const input = await screen.findByLabelText('Relative time');
+    await userEvent.type(input, 'end-4h');
+    await userEvent.tab();
+    expect(props.onOptionsChange).toHaveBeenCalledWith(expect.objectContaining({ timeRange: { from: 'end-4h' } }));
+
+    const shift = screen.getByLabelText('Time shift');
+    await userEvent.type(shift, 'end-4h');
+    await userEvent.tab();
+    expect(props.onOptionsChange).toHaveBeenCalledTimes(1);
+  });
+
   it('correctly renders query options', async () => {
     renderScenario({});
     expect(await screen.findByText('MD = 100')).toBeInTheDocument();

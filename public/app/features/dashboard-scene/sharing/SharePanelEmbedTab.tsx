@@ -1,6 +1,7 @@
 import { TimeRange } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { SceneComponentProps, sceneGraph, SceneObjectBase, SceneObjectRef, VizPanel } from '@grafana/scenes';
+import { SceneComponentProps, SceneObjectBase, SceneObjectRef, VizPanel } from '@grafana/scenes';
+import { getShareTimeRange } from 'app/core/utils/shortLinks';
 import { ShareEmbed } from 'app/features/dashboard/components/ShareModal/ShareEmbed';
 import { buildParams, shareDashboardType } from 'app/features/dashboard/components/ShareModal/utils';
 
@@ -34,7 +35,7 @@ function SharePanelEmbedTabRenderer({ model }: SceneComponentProps<SharePanelEmb
 
   const dash = getDashboardSceneFor(model);
   const { uid: dashUid } = dash.useState();
-  const timeRangeState = sceneGraph.getTimeRange(p);
+  const timeRangeState = getShareTimeRange(dash, p);
 
   const timeFrom = timeRangeState instanceof PanelTimeRange ? timeRangeState.state.timeFrom : undefined;
 

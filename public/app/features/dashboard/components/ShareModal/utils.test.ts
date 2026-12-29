@@ -1,8 +1,22 @@
-import { TimeRange } from '@grafana/data';
+import { dateTime, TimeRange } from '@grafana/data';
 
 import { buildParams } from './utils';
 
 describe('buildParams', () => {
+  it('shares timestamps instead of a panel expression that the dashboard cannot parse', () => {
+    const from = dateTime(1000);
+    const to = dateTime(2000);
+    const params = buildParams({
+      useCurrentTimeRange: true,
+      selectedTheme: 'current',
+      orgId: 2,
+      timeFrom: 'end-4h',
+      range: { from, to, raw: { from, to } },
+    });
+    expect(params.get('from')).toBe('1000');
+    expect(params.get('to')).toBe('2000');
+  });
+
   it.each`
     search                                         | useCurrentTimeRange | selectedTheme | panelId      | expected
     ${''}                                          | ${true}             | ${'current'}  | ${undefined} | ${'from=1000&to=2000&orgId=2'}

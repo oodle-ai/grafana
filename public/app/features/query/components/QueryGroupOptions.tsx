@@ -5,6 +5,7 @@ import { rangeUtil, PanelData, DataSourceApi, GrafanaTheme2 } from '@grafana/dat
 import { Trans, t } from '@grafana/i18n';
 import { Input, InlineSwitch, useStyles2, InlineLabel } from '@grafana/ui';
 import { QueryOperationRow } from 'app/core/components/QueryOperationRow/QueryOperationRow';
+import { isAnchoredTimeFrom } from 'app/features/dashboard/utils/panelTimeFrom';
 import { QueryGroupOptions } from 'app/types/query';
 
 interface Props {
@@ -35,7 +36,7 @@ export const QueryGroupOptionsEditor = React.memo(({ options, dataSource, data, 
   const onOverrideTime = useCallback(
     (event: FocusEvent<HTMLInputElement>) => {
       const newValue = emptyToNull(event.target.value);
-      const isValid = timeRangeValidation(newValue);
+      const isValid = timeRangeValidation(newValue) || (newValue !== null && isAnchoredTimeFrom(newValue));
 
       if (isValid && options.timeRange?.from !== newValue) {
         onChange({
@@ -341,14 +342,10 @@ export const QueryGroupOptionsEditor = React.memo(({ options, dataSource, data, 
         <InlineLabel
           htmlFor="relative-time-input"
           tooltip={
-            <Trans
-              i18nKey="query.query-group-options-editor.relative-time-tooltip"
-              values={{ relativeFrom: 'now-5m', relativeTo: '5m', variable: '$_relativeTime' }}
-            >
-              Overrides the relative time range for individual panels, which causes them to be different than what is
-              selected in the dashboard time picker in the top-right corner of the dashboard. For example to configure
-              the Last 5 minutes the Relative time should be <code>{'{{relativeFrom}}'}</code> and{' '}
-              <code>{'{{relativeTo}}'}</code>, or variables like <code>{'{{variable}}'}</code>.
+            <Trans i18nKey="query.query-group-options-editor.panel-time-tooltip">
+              Use <code>5m</code> for the last five minutes from now. Use <code>end-5m</code> for the five minutes
+              before the selected time range end, or <code>end/d</code> for the day up to that time. Use{' '}
+              <code>current/M</code> for the current month to now. You can also use a variable.
             </Trans>
           }
         >

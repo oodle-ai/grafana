@@ -11,6 +11,7 @@ import { LocalValueVariable, SceneTimeRange, SceneVariableSet, VizPanel } from '
 import { contextSrv } from '../../../core/services/context_srv';
 import { DashboardScene } from '../scene/DashboardScene';
 import { DefaultGridLayoutManager } from '../scene/layout-default/DefaultGridLayoutManager';
+import { PanelTimeRange } from '../scene/panel-timerange/PanelTimeRange';
 import { activateFullSceneTree } from '../utils/test-utils';
 
 import { ShareLinkTab } from './ShareLinkTab';
@@ -63,6 +64,13 @@ describe('ShareLinkTab', () => {
     });
   });
 
+  it('shares the original end so the panel applies its shift only once', async () => {
+    buildAndRenderScenario({ panelTime: new PanelTimeRange({ timeFrom: 'end-4h', timeShift: '1d' }) });
+    expect(await screen.findByRole('textbox', { name: 'Link URL' })).toHaveValue(
+      'http://dashboards.grafana.com/grafana/d/dash-1?from=2019-02-11T13:00:00.000Z&to=2019-02-11T19:00:00.000Z&viewPanel=A$panel-12'
+    );
+  });
+
   it('should add theme when specified', async () => {
     const tab = buildAndRenderScenario({});
     await act(() => tab.onThemeChange('light'));
@@ -96,11 +104,13 @@ describe('ShareLinkTab', () => {
 
 interface ScenarioOptions {
   withPanel?: boolean;
+  panelTime?: PanelTimeRange;
 }
 
 function buildAndRenderScenario(options: ScenarioOptions) {
   const panel = new VizPanel({
     title: 'Panel A',
+    $timeRange: options.panelTime,
     pluginId: 'table',
     key: 'panel-12',
     $variables: new SceneVariableSet({
