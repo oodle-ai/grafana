@@ -7,52 +7,81 @@ import (
 	"strconv"
 
 	"github.com/grafana/grafana-plugin-sdk-go/data"
+	"github.com/grafana/tempo/pkg/tempopb"
 	v1 "github.com/grafana/tempo/pkg/tempopb/common/v1"
 )
 
-// addAttributeColumns adds a column for each attribute, and widens the type of
-// a column that already exists when the new value does not fit in it.
-//
-// A column of a data frame holds one type only, and the frame panics on a value
-// of another type. Tempo gives no such promise: two services can send one
-// attribute with different types. So the type must come from all the values,
-// not from the last one.
-func addAttributeColumns(columns map[string]*DataFrameField, attributes []*v1.KeyValue) {
-	for _, attribute := range attributes {
-		column, ok := columns[attribute.Key]
-		if !ok {
-			column = &DataFrameField{
-				Name:   attribute.Key,
-				Type:   data.FieldTypeUnknown,
-				Config: data.FieldConfig{DisplayNameFromDS: attribute.Key},
-			}
-			columns[attribute.Key] = column
-		}
-		column.Type = widerColumnType(column.Type, columnTypeForValue(attribute.Value))
+type spanTableSchema struct {
+	columns map[string]*DataFrameField
+	hasName bool
+}
+
+// Span attributes override span-set attributes. Use the same values when
+// inferring column types and when filling the rows.
+func collectSpanAttributes(dst map[string]*v1.AnyValue, set *tempopb.SpanSet, span *tempopb.Span) {
+	clear(dst)
+	for _, attr := range set.Attributes {
+		dst[attr.Key] = attr.Value
+	}
+	for _, attr := range span.Attributes {
+		dst[attr.Key] = attr.Value
 	}
 }
 
-// columnTypeForValue returns the unknown type for an attribute without a value,
-// because such an attribute fits in a column of any type.
-func columnTypeForValue(value *v1.AnyValue) data.FieldType {
-	switch value.GetValue().(type) {
+func (s *spanTableSchema) addSpanSet(set *tempopb.SpanSet) {
+	attributes := make(map[string]*v1.AnyValue)
+	for _, span := range set.Spans {
+		s.hasName = s.hasName || span.Name != ""
+		collectSpanAttributes(attributes, set, span)
+		for key, value := range attributes {
+			column := s.columns[key]
+			if column == nil {
+				column = &DataFrameField{
+					Name:   key,
+					Type:   data.FieldTypeUnknown,
+					Config: data.FieldConfig{DisplayNameFromDS: key},
+				}
+				s.columns[key] = column
+			}
+			column.widen(value)
+		}
+	}
+}
+
+// A data frame requires one type per column, even when services report
+// different types for the same attribute.
+func (column *DataFrameField) widen(value *v1.AnyValue) {
+	var fieldType data.FieldType
+	switch v := value.GetValue().(type) {
 	case nil:
-		return data.FieldTypeUnknown
+		return
 	case *v1.AnyValue_IntValue:
-		return data.FieldTypeNullableInt64
+		fieldType = data.FieldTypeNullableInt64
+		// A float64 may round up to 2^63, outside the int64 range.
+		f := float64(v.IntValue)
+		if f >= 1<<63 || int64(f) != v.IntValue {
+			column.hasInexactInt = true
+		}
 	case *v1.AnyValue_DoubleValue:
-		return data.FieldTypeNullableFloat64
+		fieldType = data.FieldTypeNullableFloat64
 	case *v1.AnyValue_BoolValue:
-		return data.FieldTypeNullableBool
+		fieldType = data.FieldTypeNullableBool
 	default:
 		// A frame has no column type for bytes, arrays and maps.
-		return data.FieldTypeNullableString
+		fieldType = data.FieldTypeNullableString
+	}
+
+	column.Type = widerColumnType(column.Type, fieldType)
+	// Keep integer-only columns as int64. For mixed numbers, use text if
+	// converting any integer to float64 would change its value.
+	if column.Type == data.FieldTypeNullableFloat64 && column.hasInexactInt {
+		column.Type = data.FieldTypeNullableString
 	}
 }
 
 func widerColumnType(a, b data.FieldType) data.FieldType {
 	switch {
-	case a == b || b == data.FieldTypeUnknown:
+	case a == b:
 		return a
 	case a == data.FieldTypeUnknown:
 		return b
@@ -113,12 +142,14 @@ func attributeText(value *v1.AnyValue) string {
 		return strconv.FormatBool(v.BoolValue)
 	case *v1.AnyValue_BytesValue:
 		return base64.StdEncoding.EncodeToString(v.BytesValue)
-	default:
+	case *v1.AnyValue_ArrayValue, *v1.AnyValue_KvlistValue:
 		text, err := json.Marshal(attributeJSON(value))
 		if err != nil {
 			return ""
 		}
 		return string(text)
+	default:
+		return ""
 	}
 }
 
