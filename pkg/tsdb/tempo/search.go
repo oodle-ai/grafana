@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"time"
 
@@ -21,9 +23,10 @@ import (
 )
 
 type DataFrameField struct {
-	Name   string
-	Type   interface{}
-	Config data.FieldConfig
+	Name          string
+	Type          data.FieldType
+	Config        data.FieldConfig
+	hasInexactInt bool
 }
 
 type TraceTableData struct {
@@ -32,7 +35,7 @@ type TraceTableData struct {
 	time          time.Time
 	name          string
 	duration      float64
-	attributes    map[string]interface{}
+	attributes    map[string]*v1.AnyValue
 }
 
 func (s *Service) Search(ctx context.Context, pCtx backend.PluginContext, query backend.DataQuery) (*backend.DataResponse, error) {
@@ -281,35 +284,9 @@ func transformTraceSearchResponse(pCtx backend.PluginContext, response *tempopb.
 }
 
 func transformTraceSearchResponseSubFrame(trace *tempopb.TraceSearchMetadata, spanSet *tempopb.SpanSet, pCtx backend.PluginContext) *data.Frame {
-	spanDynamicAttributes := make(map[string]*DataFrameField)
-	hasNameAttribute := false
-
-	for _, attribute := range spanSet.Attributes {
-		spanDynamicAttributes[attribute.Key] = &DataFrameField{
-			Name:   attribute.Key,
-			Type:   getTypeForAttribute(attribute),
-			Config: data.FieldConfig{DisplayNameFromDS: attribute.Key},
-		}
-	}
-
-	for _, span := range spanSet.Spans {
-		if span.Name != "" {
-			hasNameAttribute = true
-		}
-		for _, attribute := range span.Attributes {
-			spanDynamicAttributes[attribute.Key] = &DataFrameField{
-				Name:   attribute.Key,
-				Type:   getTypeForAttribute(attribute),
-				Config: data.FieldConfig{DisplayNameFromDS: attribute.Key},
-			}
-		}
-	}
-
-	spanAttributeNames := make([]string, 0, len(spanDynamicAttributes))
-	for name := range spanDynamicAttributes {
-		spanAttributeNames = append(spanAttributeNames, name)
-	}
-	sort.Strings(spanAttributeNames)
+	schema := spanTableSchema{columns: make(map[string]*DataFrameField)}
+	schema.addSpanSet(spanSet)
+	spanAttributeNames := slices.Sorted(maps.Keys(schema.columns))
 
 	frame := data.NewFrame("Spans")
 	panelsState := data.ExplorePanelsState(map[string]interface{}{"trace": map[string]interface{}{"spanId": "${__value.raw}"}})
@@ -342,11 +319,11 @@ func transformTraceSearchResponseSubFrame(trace *tempopb.TraceSearchMetadata, sp
 	}))
 	frame.Fields = append(frame.Fields, data.NewField("name", nil, []string{}).SetConfig(&data.FieldConfig{
 		DisplayNameFromDS: "Name",
-		Custom:            map[string]interface{}{"hideFrom": map[string]interface{}{"viz": !hasNameAttribute}},
+		Custom:            map[string]interface{}{"hideFrom": map[string]interface{}{"viz": !schema.hasName}},
 	}))
 	for _, attributeName := range spanAttributeNames {
-		field := spanDynamicAttributes[attributeName]
-		frame.Fields = append(frame.Fields, data.NewField(field.Name, nil, field.Type).SetConfig(&field.Config))
+		field := schema.columns[attributeName]
+		frame.Fields = append(frame.Fields, newAttributeField(field))
 	}
 	frame.Fields = append(frame.Fields, data.NewField("duration", nil, []float64{}).SetConfig(&data.FieldConfig{
 		DisplayNameFromDS: "Duration",
@@ -366,11 +343,7 @@ func transformTraceSearchResponseSubFrame(trace *tempopb.TraceSearchMetadata, sp
 		frame.Fields[3].Append(traceData.name)
 		attributeIndex := 4
 		for _, attributeName := range spanAttributeNames {
-			if attribute, ok := traceData.attributes[attributeName]; ok {
-				frame.Fields[attributeIndex].Append(attribute)
-			} else {
-				frame.Fields[attributeIndex].Append("")
-			}
+			appendAttribute(frame.Fields[attributeIndex], traceData.attributes[attributeName])
 			attributeIndex++
 		}
 		frame.Fields[attributeIndex].Append(traceData.duration)
@@ -380,40 +353,13 @@ func transformTraceSearchResponseSubFrame(trace *tempopb.TraceSearchMetadata, sp
 }
 
 func transformSpanSearchResponse(pCtx backend.PluginContext, response *tempopb.SearchResponse) ([]*data.Frame, error) {
-	spanDynamicAttributes := make(map[string]*DataFrameField)
-	hasNameAttribute := false
-
-	if response != nil {
-		for _, trace := range response.Traces {
-			for _, spanSet := range trace.SpanSets {
-				for _, attribute := range spanSet.Attributes {
-					spanDynamicAttributes[attribute.Key] = &DataFrameField{
-						Name:   attribute.Key,
-						Type:   getTypeForAttribute(attribute),
-						Config: data.FieldConfig{DisplayNameFromDS: attribute.Key},
-					}
-				}
-				for _, span := range spanSet.Spans {
-					if span.Name != "" {
-						hasNameAttribute = true
-					}
-					for _, attribute := range span.Attributes {
-						spanDynamicAttributes[attribute.Key] = &DataFrameField{
-							Name:   attribute.Key,
-							Type:   getTypeForAttribute(attribute),
-							Config: data.FieldConfig{DisplayNameFromDS: attribute.Key},
-						}
-					}
-				}
-			}
+	schema := spanTableSchema{columns: make(map[string]*DataFrameField)}
+	for _, trace := range response.GetTraces() {
+		for _, spanSet := range trace.SpanSets {
+			schema.addSpanSet(spanSet)
 		}
 	}
-
-	spanAttributeNames := make([]string, 0, len(spanDynamicAttributes))
-	for name := range spanDynamicAttributes {
-		spanAttributeNames = append(spanAttributeNames, name)
-	}
-	sort.Strings(spanAttributeNames)
+	spanAttributeNames := slices.Sorted(maps.Keys(schema.columns))
 
 	spansFrame := data.NewFrame("Spans")
 	panelsState := data.ExplorePanelsState(map[string]interface{}{"trace": map[string]interface{}{"spanId": "${__value.raw}"}})
@@ -453,11 +399,11 @@ func transformSpanSearchResponse(pCtx backend.PluginContext, response *tempopb.S
 	}))
 	spansFrame.Fields = append(spansFrame.Fields, data.NewField("name", nil, []string{}).SetConfig(&data.FieldConfig{
 		DisplayNameFromDS: "Name",
-		Custom:            map[string]interface{}{"hideFrom": map[string]interface{}{"viz": !hasNameAttribute}},
+		Custom:            map[string]interface{}{"hideFrom": map[string]interface{}{"viz": !schema.hasName}},
 	}))
 	for _, attributeName := range spanAttributeNames {
-		field := spanDynamicAttributes[attributeName]
-		spansFrame.Fields = append(spansFrame.Fields, data.NewField(field.Name, nil, field.Type).SetConfig(&field.Config))
+		field := schema.columns[attributeName]
+		spansFrame.Fields = append(spansFrame.Fields, newAttributeField(field))
 	}
 	spansFrame.Fields = append(spansFrame.Fields, data.NewField("duration", nil, []float64{}).SetConfig(&data.FieldConfig{
 		DisplayNameFromDS: "Duration",
@@ -496,11 +442,7 @@ func transformSpanSearchResponse(pCtx backend.PluginContext, response *tempopb.S
 				spansFrame.Fields[5].Append(traceData.name)
 				attributeIndex := 6
 				for _, attributeName := range spanAttributeNames {
-					if attribute, ok := traceData.attributes[attributeName]; ok {
-						spansFrame.Fields[attributeIndex].Append(attribute)
-					} else {
-						spansFrame.Fields[attributeIndex].Append(nil)
-					}
+					appendAttribute(spansFrame.Fields[attributeIndex], traceData.attributes[attributeName])
 					attributeIndex++
 				}
 				spansFrame.Fields[attributeIndex].Append(traceData.duration)
@@ -525,39 +467,8 @@ func transformRawSearchResponse(response *tempopb.SearchResponse) ([]*data.Frame
 }
 
 func transformSpanToTraceData(span *tempopb.Span, spanSet *tempopb.SpanSet, trace *tempopb.TraceSearchMetadata) *TraceTableData {
-	attributes := make(map[string]interface{})
-	allAttributes := make([]*v1.KeyValue, 0, len(spanSet.Attributes)+len(span.Attributes))
-
-	if spanSet.Attributes != nil {
-		allAttributes = append(allAttributes, spanSet.Attributes...)
-	}
-
-	if span.Attributes != nil {
-		allAttributes = append(allAttributes, span.Attributes...)
-	}
-
-	for _, attribute := range allAttributes {
-		switch attribute.Value.GetValue().(type) {
-		case *v1.AnyValue_StringValue:
-			val := attribute.Value.GetStringValue()
-			attributes[attribute.Key] = &val
-		case *v1.AnyValue_IntValue:
-			val := attribute.Value.GetIntValue()
-			attributes[attribute.Key] = &val
-		case *v1.AnyValue_DoubleValue:
-			val := attribute.Value.GetDoubleValue()
-			attributes[attribute.Key] = &val
-		case *v1.AnyValue_BoolValue:
-			val := attribute.Value.GetBoolValue()
-			attributes[attribute.Key] = &val
-		case *v1.AnyValue_BytesValue:
-			val := attribute.Value.GetBytesValue()
-			attributes[attribute.Key] = &val
-		default:
-			val := attribute.Value.GetValue()
-			attributes[attribute.Key] = &val
-		}
-	}
+	attributes := make(map[string]*v1.AnyValue, len(spanSet.Attributes)+len(span.Attributes))
+	collectSpanAttributes(attributes, spanSet, span)
 
 	return &TraceTableData{
 		traceIdHidden: trace.TraceID,
@@ -567,20 +478,4 @@ func transformSpanToTraceData(span *tempopb.Span, spanSet *tempopb.SpanSet, trac
 		duration:      float64(span.DurationNanos),
 		attributes:    attributes,
 	}
-}
-
-func getTypeForAttribute(attribute *v1.KeyValue) interface{} {
-	switch attribute.Value.GetValue().(type) {
-	case *v1.AnyValue_StringValue:
-		return []*string{}
-	case *v1.AnyValue_IntValue:
-		return []*int64{}
-	case *v1.AnyValue_DoubleValue:
-		return []*float64{}
-	case *v1.AnyValue_BoolValue:
-		return []*bool{}
-	case *v1.AnyValue_BytesValue:
-		return []*[]byte{}
-	}
-	return []*string{}
 }
