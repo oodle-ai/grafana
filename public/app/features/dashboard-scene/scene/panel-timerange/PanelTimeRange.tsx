@@ -16,6 +16,7 @@ import {
 } from '@grafana/scenes';
 import { Icon, PanelChrome, Stack, TimePickerTooltip, Tooltip, useStyles2 } from '@grafana/ui';
 import { TimeOverrideResult } from 'app/features/dashboard/utils/panel';
+import { resolvePanelTimeFrom } from 'app/features/dashboard/utils/panelTimeFrom';
 
 import { getDashboardSceneFor } from '../../utils/utils';
 
@@ -119,23 +120,13 @@ export class PanelTimeRange extends SceneTimeRangeTransformerBase<PanelTimeRange
     const newTimeData = { timeInfo: '', timeRange: parentTimeRange };
 
     if (timeFrom) {
-      const timeFromInterpolated = sceneGraph.interpolate(this, this.state.timeFrom);
-      const timeFromInfo = rangeUtil.describeTextRange(timeFromInterpolated);
-
-      if (timeFromInfo.invalid) {
-        newTimeData.timeInfo = 'invalid time override';
-        return newTimeData;
+      const result = resolvePanelTimeFrom(sceneGraph.interpolate(this, timeFrom), parentTimeRange, this.getTimeZone());
+      if (!result) {
+        return { timeRange: parentTimeRange, timeInfo: 'invalid time override' };
       }
-
-      // Only evaluate if the timeFrom if parent time is relative
-      if (rangeUtil.isRelativeTimeRange(parentTimeRange.raw)) {
-        const timeZone = this.getTimeZone();
-        newTimeData.timeRange = {
-          from: dateMath.parse(timeFromInfo.from, undefined, timeZone)!,
-          to: dateMath.parse(timeFromInfo.to, undefined, timeZone)!,
-          raw: { from: timeFromInfo.from, to: timeFromInfo.to },
-        };
-        infoBlocks.push(timeFromInfo.display);
+      newTimeData.timeRange = result.timeRange;
+      if (result.timeInfo) {
+        infoBlocks.push(result.timeInfo);
       }
     }
 

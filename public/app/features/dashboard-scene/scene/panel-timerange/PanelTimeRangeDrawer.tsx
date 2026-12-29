@@ -109,8 +109,8 @@ export class PanelTimeRangeDrawer extends SceneObjectBase<PanelTimeRangeDrawerSt
             label={t('dashboard.panel.time-range-settings.time-from', 'Panel time range')}
             noMargin
             description={t(
-              'dashboard.panel.time-range-settings.time-from-description',
-              'Overrides the dashboard time range. Use one of the preset values or enter a custom value like 5m or 2h.'
+              'dashboard.panel.time-range-settings.panel-range-description',
+              'Use 2h for the last two hours from now, end-2h for the two hours before the selected time range end, or end/d for the day up to that time. Use current/M for the current month to now.'
             )}
           >
             <Stack>

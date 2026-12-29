@@ -36,6 +36,63 @@ describe('PanelTimeRange', () => {
     expect(panelTime.state.timeInfo).toBe('Last 2 hours');
   });
 
+  it('uses the selected end when the relative range ends in the past', () => {
+    const panel = new PanelTimeRange({ timeFrom: 'end-4h' });
+    buildAndActivateSceneFor(panel, new SceneTimeRange({ from: 'now-12h', to: 'now-6h' }));
+
+    expect(panel.state.value.from.toISOString()).toBe('2019-02-11T09:00:00.000Z');
+    expect(panel.state.value.to.toISOString()).toBe('2019-02-11T13:00:00.000Z');
+    expect(panel.state.timeInfo).toBe('4 hours to time range end');
+  });
+
+  it('uses the full panel duration after a zoom into a shorter absolute range', () => {
+    const parent = new SceneTimeRange({ timeZone: 'utc' });
+    const panel = new PanelTimeRange({ timeFrom: 'end-4h' });
+    buildAndActivateSceneFor(panel, parent);
+    const from = dateTime('2025-04-16T05:00:00Z');
+    const to = dateTime('2025-04-16T06:00:00Z');
+    parent.onTimeRangeChange({ from, to, raw: { from, to } });
+
+    expect(panel.state.value.from.toISOString()).toBe('2025-04-16T02:00:00.000Z');
+    expect(panel.state.value.to.toISOString()).toBe('2025-04-16T06:00:00.000Z');
+    expect(panel.state.value.raw.from).toBe(panel.state.value.from);
+    expect(panel.state.value.raw.to).toBe(panel.state.value.to);
+  });
+
+  it('keeps the existing absolute selection for an ordinary relative override', () => {
+    const panel = new PanelTimeRange({ timeFrom: '4h' });
+    const parent = new SceneTimeRange({ from: '2025-04-16T00:00:00Z', to: '2025-04-16T06:00:00Z' });
+    buildAndActivateSceneFor(panel, parent);
+
+    expect(panel.state.value).toEqual(parent.state.value);
+    expect(panel.state.timeInfo).toBe('');
+  });
+
+  it('applies the shift after the override and compares the shifted range', () => {
+    const panel = new PanelTimeRange({ timeFrom: 'end-1h', timeShift: '1d', compareWith: '1w' });
+    buildAndActivateSceneFor(panel, new SceneTimeRange({ from: 'now-12h', to: 'now-6h' }));
+
+    expect(panel.state.value.from.toISOString()).toBe('2019-02-10T12:00:00.000Z');
+    expect(panel.state.value.to.toISOString()).toBe('2019-02-10T13:00:00.000Z');
+    expect(panel.state.timeInfo).toBe('1 hour to time range end + timeshift -1d + compared to week before');
+  });
+
+  it('resolves variables before it selects the end of the range', () => {
+    const interval = new TestVariable({ name: 'interval', value: 'end-1h' });
+    const panel = new PanelTimeRange({ timeFrom: '$interval' });
+    const scene = new SceneFlexLayout({
+      $variables: new SceneVariableSet({ variables: [interval] }),
+      $timeRange: new SceneTimeRange({ from: 'now-12h', to: 'now-6h' }),
+      children: [new SceneFlexItem({ body: new SceneCanvasText({ text: 'test', $timeRange: panel }) })],
+    });
+    activateFullSceneTree(scene);
+    expect(panel.state.value.from.toISOString()).toBe('2019-02-11T12:00:00.000Z');
+    interval.setState({ value: 'end-4h' });
+    panel.forceRender();
+    expect(panel.state.value.from.toISOString()).toBe('2019-02-11T09:00:00.000Z');
+    expect(panel.state.timeInfo).toBe('4 hours to time range end');
+  });
+
   it('should apply time shift', () => {
     const panelTime = new PanelTimeRange({ timeShift: '2h' });
 
@@ -154,10 +211,13 @@ describe('PanelTimeRange', () => {
   });
 });
 
-function buildAndActivateSceneFor(panelTime: PanelTimeRange) {
+function buildAndActivateSceneFor(
+  panelTime: PanelTimeRange,
+  parent = new SceneTimeRange({ from: 'now-6h', to: 'now' })
+) {
   const panel = new SceneCanvasText({ text: 'Hello', $timeRange: panelTime });
   const scene = new SceneFlexLayout({
-    $timeRange: new SceneTimeRange({ from: 'now-6h', to: 'now' }),
+    $timeRange: parent,
     children: [new SceneFlexItem({ body: panel })],
   });
   activateFullSceneTree(scene);

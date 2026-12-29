@@ -7,6 +7,7 @@ import { sceneGraph, SceneTimeRangeLike, VizPanel } from '@grafana/scenes';
 import { shortURLAPIv1alpha1 } from 'app/api/clients/shorturl/v1alpha1';
 import { notifyApp } from 'app/core/actions';
 import { createErrorNotification, createSuccessNotification } from 'app/core/copy/appNotification';
+import { isAnchoredTimeFrom } from 'app/features/dashboard/utils/panelTimeFrom';
 import { DashboardScene } from 'app/features/dashboard-scene/scene/DashboardScene';
 import { getDashboardUrl } from 'app/features/dashboard-scene/utils/getDashboardUrl';
 import { dispatch } from 'app/store/store';
@@ -121,9 +122,24 @@ export const createAndCopyShareDashboardLink = async (
   }
 };
 
+// A shared panel resolves its own time and shift on load. Share the original end to avoid a second shift.
+export function getShareTimeRange(dashboard: DashboardScene, panel?: VizPanel) {
+  const range = sceneGraph.getTimeRange(panel ?? dashboard);
+  const { state } = range;
+  if (
+    panel &&
+    'timeFrom' in state &&
+    typeof state.timeFrom === 'string' &&
+    isAnchoredTimeFrom(sceneGraph.interpolate(panel, state.timeFrom))
+  ) {
+    return sceneGraph.getTimeRange(dashboard);
+  }
+  return range;
+}
+
 export const createDashboardShareUrl = (dashboard: DashboardScene, opts: ShareLinkConfiguration, panel?: VizPanel) => {
   const location = locationService.getLocation();
-  const timeRange = sceneGraph.getTimeRange(panel ?? dashboard);
+  const timeRange = getShareTimeRange(dashboard, panel);
 
   const urlParamsUpdate = getShareUrlParams(opts, timeRange, panel);
 

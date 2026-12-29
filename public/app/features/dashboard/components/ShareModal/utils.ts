@@ -2,6 +2,7 @@ import { dateTime, locationUtil, TimeRange, urlUtil, rangeUtil } from '@grafana/
 import { config } from '@grafana/runtime';
 import { createShortLink } from 'app/core/utils/shortLinks';
 import { getTimeSrv } from 'app/features/dashboard/services/TimeSrv';
+import { isAnchoredTimeFrom } from 'app/features/dashboard/utils/panelTimeFrom';
 
 import { contextSrv } from '../../../../core/services/context_srv';
 import { PanelModel } from '../../state/PanelModel';
@@ -28,7 +29,7 @@ export function buildParams({
   const searchParams = new URLSearchParams(search);
 
   // Use panel's relative time if it's set
-  if (timeFrom) {
+  if (timeFrom && !isAnchoredTimeFrom(timeFrom)) {
     const { from, to } = rangeUtil.describeTextRange(timeFrom);
     searchParams.set('from', from);
     searchParams.set('to', to);

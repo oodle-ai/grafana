@@ -17,6 +17,8 @@ import { dispatch } from 'app/store/store';
 
 import { ShowConfirmModalEvent, ShowModalReactEvent } from '../../../types/events';
 
+import { resolvePanelTimeFrom } from './panelTimeFrom';
+
 export const removePanel = (dashboard: DashboardModel, panel: PanelModel, ask: boolean) => {
   // confirm deletion
   if (ask !== false) {
@@ -114,27 +116,17 @@ export function applyPanelTimeOverrides(panel: PanelModel, timeRange: TimeRange)
   };
 
   if (panel.timeFrom) {
-    const timeFromInterpolated = getTemplateSrv().replace(panel.timeFrom, panel.scopedVars);
-    const timeFromInfo = rangeUtil.describeTextRange(timeFromInterpolated);
-    if (timeFromInfo.invalid) {
-      newTimeData.timeInfo = 'invalid time override';
-      return newTimeData;
+    const result = resolvePanelTimeFrom(
+      getTemplateSrv().replace(panel.timeFrom, panel.scopedVars),
+      timeRange,
+      dateTimeAsMoment(timeRange.to).tz(),
+      _isString(timeRange.raw.from)
+    );
+    if (!result) {
+      return { timeRange, timeInfo: 'invalid time override' };
     }
-
-    if (_isString(timeRange.raw.from)) {
-      const fromTimezone = dateTimeAsMoment(timeRange.from).tz();
-      const toTimezone = dateTimeAsMoment(timeRange.to).tz();
-      const timeFromDate = dateMath.parse(timeFromInfo.from, undefined, fromTimezone)!;
-      newTimeData.timeInfo = timeFromInfo.display;
-      newTimeData.timeRange = {
-        from: timeFromDate,
-        to: dateMath.parse(timeFromInfo.to, undefined, toTimezone)!,
-        raw: {
-          from: timeFromInfo.from,
-          to: timeFromInfo.to,
-        },
-      };
-    }
+    newTimeData.timeRange = result.timeRange;
+    newTimeData.timeInfo = result.timeInfo;
   }
 
   if (panel.timeShift) {

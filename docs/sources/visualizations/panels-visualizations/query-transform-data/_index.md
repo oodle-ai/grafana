@@ -309,9 +309,20 @@ Panel data source query options include:
 - **Relative time** - Overrides the relative time range for individual panels, which causes them to be different than what is selected in the dashboard time picker in the top-right corner of the dashboard.
   You can use this to show metrics from different time periods or days on the same dashboard.
 
-  {{< admonition type="note">}}
-  Panel time overrides have no effect when the dashboard's time range is absolute.
-  {{< /admonition >}}
+  In Oodle Grafana, use `end-4h` for the four hours before the selected time range end.
+  For example, if you select 00:00 to 06:00, the panel shows 02:00 to 06:00.
+  This applies to relative and absolute selections. The panel can start before the dashboard range.
+  The usual `4h` and `now-4h` options still count back from now and do not apply to absolute selections.
+
+  | Oodle panel range | Relative time field |
+  | --- | --- |
+  | Five minutes to the time range end | `end-5m` |
+  | One calendar month back from the time range end | `end-1M` |
+  | Day, week, month or year to the time range end | `end/d`, `end/w`, `end/M`, `end/y` |
+  | Current month to now, even on a historical dashboard | `current/M` |
+
+  Calendar periods use the dashboard time zone. If the selected end is exactly the start of a period,
+  `end/` uses the period that just ended. For example, `end/M` at midnight on March 1 shows February.
 
   | Example          | Relative time field |
   | ---------------- | ------------------- |
@@ -326,9 +337,8 @@ Panel data source query options include:
 - **Time shift** - Overrides the time range for individual panels by shifting its start and end relative to the time picker.
   For example, you can shift the time range for the panel to be two hours earlier than the dashboard time picker.
 
-  {{< admonition type="note">}}
-  Panel time overrides have no effect when the dashboard's time range is absolute.
-  {{< /admonition >}}
+  If you set both options, Grafana applies the time shift after it calculates the panel range.
+  For example, `end-4h` with a shift of `1d` shows the same four hours on the previous day.
 
   | Example              | Time shift field |
   | -------------------- | ---------------- |
