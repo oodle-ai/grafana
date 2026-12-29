@@ -247,6 +247,8 @@ func (hs *HTTPServer) getFrontendSettings(c *contextmodel.ReqContext) (*dtos.Fro
 		//nolint:staticcheck // ViewersCanEdit is deprecated but still used for backward compatibility
 		ViewersCanEdit:                   hs.Cfg.ViewersCanEdit,
 		DisableSanitizeHtml:              hs.Cfg.DisableSanitizeHtml,
+		RestrictSharedDashboards:         hs.Cfg.RestrictSharedDashboards,
+		SharedDashboardsAllowedPanels:    hs.Cfg.SharedDashboardsAllowedPanels,
 		TrustedTypesDefaultPolicyEnabled: trustedTypesDefaultPolicyEnabled,
 		CSPReportOnlyEnabled:             hs.Cfg.CSPReportOnlyEnabled,
 		DateFormats:                      hs.Cfg.DateFormats,

@@ -7,7 +7,20 @@ import (
 
 	mssql "github.com/microsoft/go-mssqldb"
 	"golang.org/x/net/proxy"
+
+	"github.com/grafana/grafana/pkg/tsdb/netguard"
 )
+
+// guardedDialer is the netguard dialer with the HostName method. The driver
+// then gives the dialer the host name of the server. Without the method it
+// resolves the name itself and gives an IP address, which never matches the
+// list of allowed hosts.
+type guardedDialer struct{ *netguard.Dialer }
+
+var _ mssql.HostDialer = guardedDialer{}
+
+// HostName is only a marker. The driver does not read the value.
+func (guardedDialer) HostName() string { return "" }
 
 type HostTransportDialer struct {
 	Dialer proxy.ContextDialer

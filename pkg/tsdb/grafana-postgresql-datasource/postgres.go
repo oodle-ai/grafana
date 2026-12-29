@@ -21,7 +21,17 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	sqlengpgx "github.com/grafana/grafana/pkg/tsdb/grafana-postgresql-datasource/pgx"
 	"github.com/grafana/grafana/pkg/tsdb/grafana-postgresql-datasource/sqleng"
+	"github.com/grafana/grafana/pkg/tsdb/netguard"
 )
+
+// guardedDialer returns nil when the internal address guard is off.
+func guardedDialer(ctx context.Context, dsInfo sqleng.DataSourceInfo, uid string) *netguard.Dialer {
+	dialer := netguard.FromContext(ctx).Dialer(uid, 0, 0)
+	if dsInfo.JsonData.OodleAgentName != "" {
+		dialer.AllowAgentGateway()
+	}
+	return dialer
+}
 
 func newPostgres(ctx context.Context, userFacingDefaultError string, rowLimit int64, dsInfo sqleng.DataSourceInfo, cnnstr string, logger log.Logger, settings backend.DataSourceInstanceSettings) (*sql.DB, *sqleng.DataSourceHandler, error) {
 	connector, err := pq.NewConnector(cnnstr)
@@ -45,6 +55,8 @@ func newPostgres(ctx context.Context, userFacingDefaultError string, rowLimit in
 		postgresDialer := newPostgresProxyDialer(dialer)
 		// update the postgres dialer with the proxy dialer
 		connector.Dialer(postgresDialer)
+	} else if guard := guardedDialer(ctx, dsInfo, settings.UID); guard != nil {
+		connector.Dialer(newPostgresProxyDialer(guard))
 	}
 
 	config := sqleng.DataPluginConfiguration{
@@ -93,6 +105,8 @@ func newPostgresPGX(ctx context.Context, userFacingDefaultError string, rowLimit
 		}
 
 		pgxConf.ConnConfig.DialFunc = newPgxDialFunc(dialer)
+	} else if guard := guardedDialer(ctx, dsInfo, settings.UID); guard != nil {
+		pgxConf.ConnConfig.DialFunc = guard.DialContext
 	}
 
 	// by default pgx resolves hostnames to ip addresses. we must avoid this.

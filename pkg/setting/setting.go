@@ -228,6 +228,13 @@ type Cfg struct {
 
 	// Panels
 	DisableSanitizeHtml bool
+	// RestrictSharedDashboards stops code from the author of a public
+	// dashboard or a snapshot. The person who opens it can be signed in to
+	// a different organization, and such code would run in that session.
+	RestrictSharedDashboards bool
+	// SharedDashboardsAllowedPanels are the IDs of the external panel
+	// plugins that a restricted shared dashboard can show.
+	SharedDashboardsAllowedPanels []string
 
 	// Metrics
 	MetricsEndpointEnabled           bool
@@ -330,6 +337,9 @@ type Cfg struct {
 	// through one of these host names.
 	DataProxyInternalAddressAllowedUIDs  []string
 	DataProxyInternalAddressAllowedHosts []string
+	// DataProxyInternalAddressAgentGateway is the host:port of the agent
+	// gateway. A Postgres datasource that goes through an agent reaches it.
+	DataProxyInternalAddressAgentGateway string
 
 	// DataProxyRestrictForwardedCookies limits the cookies that a datasource
 	// forwards with its keepCookies setting to the names in
@@ -1347,6 +1357,8 @@ func (cfg *Cfg) parseINIFile(iniFile *ini.File) error {
 
 	panelsSection := iniFile.Section("panels")
 	cfg.DisableSanitizeHtml = panelsSection.Key("disable_sanitize_html").MustBool(false)
+	cfg.RestrictSharedDashboards = panelsSection.Key("restrict_shared_dashboards").MustBool(true)
+	cfg.SharedDashboardsAllowedPanels = util.SplitString(panelsSection.Key("shared_dashboards_allowed_panels").String())
 
 	// nolint:staticcheck
 	if err := cfg.readFeatureToggles(iniFile); err != nil {

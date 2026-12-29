@@ -555,6 +555,17 @@ func TestRoutePostTestTemplates(t *testing.T) {
 	})
 }
 
+func TestRoutePostTestReceiversWithoutExecution(t *testing.T) {
+	sut := createSut(t)
+	sut.executeAlerts = false
+	res := sut.RoutePostTestReceivers(createRequestCtxInOrg(1), apimodels.TestReceiversConfigBodyParams{})
+	require.Equal(t, http.StatusForbidden, res.Status())
+
+	sut.executeAlerts = true
+	res = sut.RoutePostTestReceivers(createRequestCtxInOrg(1), apimodels.TestReceiversConfigBodyParams{})
+	require.NotEqual(t, http.StatusForbidden, res.Status())
+}
+
 func createSut(t *testing.T) AlertmanagerSrv {
 	t.Helper()
 
@@ -574,6 +585,7 @@ func createSut(t *testing.T) AlertmanagerSrv {
 		ac:             ac,
 		log:            log,
 		featureManager: featuremgmt.WithFeatures(),
+		executeAlerts:  true,
 		silenceSvc:     notifier.NewSilenceService(accesscontrol.NewSilenceService(ac, ruleStore), ruleStore, log, mam, ruleStore, ruleAuthzService),
 	}
 }

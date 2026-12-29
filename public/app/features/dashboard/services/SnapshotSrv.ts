@@ -6,6 +6,8 @@ import { DashboardDataDTO, DashboardDTO } from 'app/types/dashboard';
 
 import { getAPINamespace } from '../../../api/utils';
 
+import { restrictSharedDashboard } from './sharedDashboardRestrictions';
+
 // Used in the snapshot list
 export interface Snapshot {
   key: string;
@@ -49,6 +51,7 @@ const legacyDashboardSnapshotSrv: DashboardSnapshotSrv = {
   getSharingOptions: () => getBackendSrv().get<SnapshotSharingOptions>('/api/snapshot/shared-options'),
   deleteSnapshot: (key: string) => getBackendSrv().delete('/api/snapshots/' + key),
   getSnapshot: async (key: string) => {
+    restrictSharedDashboard();
     try {
       const dto = await getBackendSrv().get<DashboardDTO>('/api/snapshots/' + key);
       dto.meta.canShare = false;
@@ -124,6 +127,7 @@ class K8sAPI implements DashboardSnapshotSrv {
   }
 
   async getSnapshot(uid: string): Promise<DashboardDTO> {
+    restrictSharedDashboard();
     const headers: Record<string, string> = {};
     if (!contextSrv.isSignedIn) {
       alert('TODO... need a barer token for anonymous use case');

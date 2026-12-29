@@ -33,10 +33,15 @@ func ReverseProxyGnetReq(logger log.Logger, proxyPath, version, grafanaComAPIUrl
 
 		req.URL.Path = util.JoinURLFragments(url.Path, proxyPath)
 
-		// clear cookie headers
-		req.Header.Del("Cookie")
-		req.Header.Del("Set-Cookie")
-		req.Header.Del("Authorization")
+		// Send only the headers that the API needs. The others can hold
+		// credentials, or tell who the user is.
+		headers := http.Header{}
+		for _, name := range []string{"Accept", "Accept-Language", "Content-Type", "User-Agent"} {
+			if values := req.Header.Values(name); len(values) > 0 {
+				headers[name] = values
+			}
+		}
+		req.Header = headers
 
 		// send the current Grafana version for each request proxied to GCOM
 		req.Header.Add("grafana-version", version)

@@ -72,6 +72,11 @@ type PluginInstanceCfg struct {
 
 	DataProxyRowLimit int64
 
+	DataProxyBlockInternalAddresses      bool
+	DataProxyInternalAddressAllowedUIDs  []string
+	DataProxyInternalAddressAllowedHosts []string
+	DataProxyInternalAddressAgentGateway string
+
 	SQLDatasourceMaxOpenConnsDefault    int
 	SQLDatasourceMaxIdleConnsDefault    int
 	SQLDatasourceMaxConnLifetimeDefault int
@@ -102,23 +107,29 @@ func ProvidePluginInstanceConfig(cfg *setting.Cfg, settingProvider setting.Provi
 	}
 
 	return &PluginInstanceCfg{
-		GrafanaAppURL:                       cfg.AppURL,
-		Features:                            features,
-		Tracing:                             tracingCfg,
-		PluginSettings:                      extractPluginSettings(settingProvider),
-		AWSAllowedAuthProviders:             allowedAuth,
-		AWSAssumeRoleEnabled:                aws.KeyValue("assume_role_enabled").MustBool(cfg.AWSAssumeRoleEnabled),
-		AWSExternalId:                       aws.KeyValue("external_id").Value(),
-		AWSSessionDuration:                  aws.KeyValue("session_duration").Value(),
-		AWSListMetricsPageLimit:             aws.KeyValue("list_metrics_page_limit").Value(),
-		AWSForwardSettingsPlugins:           awsForwardSettingsPlugins,
-		Azure:                               cfg.Azure,
-		AzureAuthEnabled:                    cfg.Azure.AzureAuthEnabled,
-		ProxySettings:                       cfg.SecureSocksDSProxy,
-		GrafanaVersion:                      cfg.BuildVersion,
-		ConcurrentQueryCount:                cfg.ConcurrentQueryCount,
-		UserFacingDefaultError:              cfg.UserFacingDefaultError,
-		DataProxyRowLimit:                   cfg.DataProxyRowLimit,
+		GrafanaAppURL:             cfg.AppURL,
+		Features:                  features,
+		Tracing:                   tracingCfg,
+		PluginSettings:            extractPluginSettings(settingProvider),
+		AWSAllowedAuthProviders:   allowedAuth,
+		AWSAssumeRoleEnabled:      aws.KeyValue("assume_role_enabled").MustBool(cfg.AWSAssumeRoleEnabled),
+		AWSExternalId:             aws.KeyValue("external_id").Value(),
+		AWSSessionDuration:        aws.KeyValue("session_duration").Value(),
+		AWSListMetricsPageLimit:   aws.KeyValue("list_metrics_page_limit").Value(),
+		AWSForwardSettingsPlugins: awsForwardSettingsPlugins,
+		Azure:                     cfg.Azure,
+		AzureAuthEnabled:          cfg.Azure.AzureAuthEnabled,
+		ProxySettings:             cfg.SecureSocksDSProxy,
+		GrafanaVersion:            cfg.BuildVersion,
+		ConcurrentQueryCount:      cfg.ConcurrentQueryCount,
+		UserFacingDefaultError:    cfg.UserFacingDefaultError,
+		DataProxyRowLimit:         cfg.DataProxyRowLimit,
+
+		DataProxyBlockInternalAddresses:      cfg.DataProxyBlockInternalAddresses,
+		DataProxyInternalAddressAllowedUIDs:  cfg.DataProxyInternalAddressAllowedUIDs,
+		DataProxyInternalAddressAllowedHosts: cfg.DataProxyInternalAddressAllowedHosts,
+		DataProxyInternalAddressAgentGateway: cfg.DataProxyInternalAddressAgentGateway,
+
 		SQLDatasourceMaxOpenConnsDefault:    cfg.SqlDatasourceMaxOpenConnsDefault,
 		SQLDatasourceMaxIdleConnsDefault:    cfg.SqlDatasourceMaxIdleConnsDefault,
 		SQLDatasourceMaxConnLifetimeDefault: cfg.SqlDatasourceMaxConnLifetimeDefault,

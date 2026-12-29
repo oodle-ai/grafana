@@ -132,6 +132,8 @@ export class GrafanaBootConfig {
   loginError?: string;
   viewersCanEdit = false;
   disableSanitizeHtml = false;
+  restrictSharedDashboards = true;
+  sharedDashboardsAllowedPanels: string[] = [];
   trustedTypesDefaultPolicyEnabled = false;
   cspReportOnlyEnabled = false;
   liveEnabled = true;

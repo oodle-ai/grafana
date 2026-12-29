@@ -62,6 +62,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/serviceregistration"
 	"github.com/grafana/grafana/pkg/services/rendering"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/tsdb/netguard"
 )
 
 // WireSet provides a wire.ProviderSet of plugin providers.
@@ -200,6 +201,13 @@ func CreateMiddlewares(cfg *setting.Cfg, oAuthTokenService oauthtoken.OAuthToken
 	// for a request that it refuses.
 	if cfg.AWSServerCredentialsRequireAssumeRole {
 		middlewares = append(middlewares, clientmiddleware.NewAWSServerCredentialsMiddleware(cfg.AWSServerCredentialsBlockedAccounts))
+	}
+	if guard := netguard.New(cfg.DataProxyBlockInternalAddresses, cfg.DataProxyInternalAddressAllowedUIDs, cfg.DataProxyInternalAddressAllowedHosts); guard != nil {
+		if cfg.DataProxyInternalAddressAgentGateway == "" {
+			log.New("plugins.netguard").Warn("Internal addresses are blocked and no agent gateway is set, so a Postgres datasource cannot connect through an agent",
+				"setting", "dataproxy.internal_address_agent_gateway")
+		}
+		middlewares = append(middlewares, clientmiddleware.NewInternalAddressMiddleware(guard))
 	}
 
 	skipCookiesNames := []string{cfg.LoginCookieName}

@@ -24,6 +24,8 @@ import (
 	scope "github.com/grafana/grafana/apps/scope/pkg/apis/scope/v0alpha1"
 
 	"github.com/grafana/grafana/pkg/tsdb/loki/kinds/dataquery"
+
+	"github.com/grafana/grafana/pkg/tsdb/netguard"
 )
 
 const (
@@ -65,6 +67,9 @@ var (
 type datasourceInfo struct {
 	HTTPClient *http.Client
 	URL        string
+	// guard opens the websocket connections. It is nil when the internal
+	// address guard is off.
+	guard *netguard.Dialer
 
 	// open streams
 	streams   map[string]data.FrameJSONCache
@@ -107,6 +112,7 @@ func newInstanceSettings(httpClientProvider *httpclient.Provider) datasource.Ins
 		model := &datasourceInfo{
 			HTTPClient: client,
 			URL:        settings.URL,
+			guard:      netguard.FromContext(ctx).Dialer(settings.UID, 0, 0),
 			streams:    make(map[string]data.FrameJSONCache),
 		}
 		return model, nil
