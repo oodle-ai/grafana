@@ -210,6 +210,33 @@ In the example below, we added two fields together and named them Sum.
 
 {{< figure src="/static/img/docs/transformations/add-field-from-calc-stat-example-7-0.png" class="docs-image--no-shadow" max-width= "1100px" alt="A stat visualization including one field called Sum" >}}
 
+### Align and fill time series
+
+Use this transformation to give selected time series a common timeline.
+Place it before **Reduce** or **Add field from calculation** to include the filled values in totals or means.
+The transformation does not change your query or request extra data outside the time range.
+
+Use frames with one time field and one or more numeric fields.
+Timestamps must be unique within each frame and in ascending order, with millisecond precision.
+For a long table, first use **Prepare time series** to separate the series.
+
+- **Observed timestamps** uses all timestamps in the selected series.
+- **Fixed interval** also adds timestamps at a regular interval from the first sample to the last. It keeps measurements between these timestamps.
+
+Set **Maximum gap** to a positive duration such as `30s` or `5m` (the default).
+Choose a **Fill method**:
+
+- **Linear** estimates a value from the elapsed time between two measurements.
+- **Zero** inserts zero between two measurements.
+- **Previous** carries a measurement forward for at most the maximum gap.
+- **Next** carries a measurement backward for at most the maximum gap.
+
+Linear and Zero leave a gap empty if either measurement is absent or the time between them exceeds the maximum gap.
+For example, if one series reports 10 at 12:00 and 30 at 12:02, and another reports at 12:01, Linear inserts 20 at 12:01.
+With a maximum gap of one minute, the value remains empty.
+
+To prevent excessive memory use, the transformation limits the output to two million numeric values, including empty cells.
+
 ### Concatenate fields
 
 Use this transformation to combine all fields from all frames into one result.

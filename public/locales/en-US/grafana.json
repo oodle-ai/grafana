@@ -13353,6 +13353,27 @@
     }
   },
   "transformers": {
+    "align-and-fill": {
+      "alignment": "Alignment",
+      "description": "Align time series and fill missing values before calculations.",
+      "fixed": "Fixed interval",
+      "fixed-hint": "Add regular timestamps from the first sample. Keep all original timestamps.",
+      "interval": "Interval",
+      "invalid-duration": "Enter a positive duration, such as 30s or 5m.",
+      "linear": "Linear",
+      "linear-hint": "Interpolate between measurements only if their time difference does not exceed the maximum gap.",
+      "max-gap": "Maximum gap",
+      "method": "Fill method",
+      "name": "Align and fill time series",
+      "next": "Next",
+      "next-hint": "Use the next measurement only if it is within the maximum gap.",
+      "observed": "Observed timestamps",
+      "observed-hint": "Use timestamps from any selected series.",
+      "previous": "Previous",
+      "previous-hint": "Carry each measurement forward for up to the maximum gap.",
+      "zero": "Zero",
+      "zero-hint": "Use zero only between two measurements within the maximum gap."
+    },
     "axis-editor": {
       "log-mode-options": {
         "description": {

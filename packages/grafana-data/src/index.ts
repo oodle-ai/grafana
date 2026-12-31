@@ -438,6 +438,7 @@ export {
 } from './panel/getPanelOptionsWithDefaults';
 export { createFieldConfigRegistry } from './panel/registryFactories';
 export { type QueryRunner, type QueryRunnerOptions } from './types/queryRunner';
+export { type AlignAndFillOptions, isValidFillDuration } from './transformations/transformers/alignAndFill';
 export { type GroupingToMatrixTransformerOptions } from './transformations/transformers/groupingToMatrix';
 export { type IgnoreRowTransformerOptions } from './transformations/transformers/ignoreRow';
 export { type EventDistributionTransformerOptions } from './transformations/transformers/eventDistribution';

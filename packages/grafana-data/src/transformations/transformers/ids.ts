@@ -1,4 +1,5 @@
 export enum DataTransformerID {
+  alignAndFill = 'alignAndFill',
   append = 'append',
   //  rotate = 'rotate', // Columns to rows
   reduce = 'reduce',

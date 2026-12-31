@@ -1,3 +1,4 @@
+import { alignAndFillTransformer } from './transformers/alignAndFill';
 import { calculateFieldTransformer } from './transformers/calculateField';
 import { concatenateTransformer } from './transformers/concat';
 import { convertFieldTypeTransformer } from './transformers/convertFieldType';
@@ -31,6 +32,7 @@ import { topKTransformer } from './transformers/topK';
 import { transposeTransformer } from './transformers/transpose';
 
 export const standardTransformers = {
+  alignAndFillTransformer,
   noopTransformer,
   filterFieldsTransformer,
   filterFieldsByNameTransformer,

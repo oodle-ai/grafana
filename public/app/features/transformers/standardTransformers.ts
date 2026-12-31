@@ -4,6 +4,7 @@ import { config } from '@grafana/runtime';
 import { getFilterByValueTransformRegistryItem } from './FilterByValueTransformer/FilterByValueTransformerEditor';
 import { getHeatmapTransformRegistryItem } from './calculateHeatmap/HeatmapTransformerEditor';
 import { getConfigFromQueryTransformRegistryItem } from './configFromQuery/ConfigFromQueryTransformerEditor';
+import { getAlignAndFillTransformRegistryItem } from './editors/AlignAndFillTransformerEditor';
 import { getCalculateFieldTransformRegistryItem } from './editors/CalculateFieldTransformerEditor/CalculateFieldTransformerEditor';
 import { getConcatenateTransformRegistryItem } from './editors/ConcatenateTransformerEditor';
 import { getConvertFieldTypeTransformRegistryItem } from './editors/ConvertFieldTypeTransformerEditor';
@@ -75,6 +76,7 @@ export const getStandardTransformers = (): TransformerRegistryItem[] => {
     getTransposeTransformerRegistryItem(),
     eventDistributionTransformerRegistryItem,
     ignoreRowTransformerRegistryItem,
+    getAlignAndFillTransformRegistryItem(),
     getTopKTransformRegistryItem(),
   ];
 };
