@@ -13354,14 +13354,18 @@
   },
   "transformers": {
     "align-and-fill": {
+      "age-hint": "Interpolate up to the maximum age after each measurement. A later measurement is still required.",
       "alignment": "Alignment",
       "description": "Align time series and fill missing values before calculations.",
       "fixed": "Fixed interval",
       "fixed-hint": "Add regular timestamps from the first sample. Keep all original timestamps.",
+      "gap-length": "Gap length",
       "interval": "Interval",
       "invalid-duration": "Enter a positive duration, such as 30s or 5m.",
+      "limit-by": "Limit by",
       "linear": "Linear",
       "linear-hint": "Interpolate between measurements only if their time difference does not exceed the maximum gap.",
+      "max-age": "Maximum age",
       "max-gap": "Maximum gap",
       "method": "Fill method",
       "name": "Align and fill time series",
@@ -13371,6 +13375,7 @@
       "observed-hint": "Use timestamps from any selected series.",
       "previous": "Previous",
       "previous-hint": "Carry each measurement forward for up to the maximum gap.",
+      "previous-sample-age": "Previous sample age",
       "zero": "Zero",
       "zero-hint": "Use zero only between two measurements within the maximum gap."
     },

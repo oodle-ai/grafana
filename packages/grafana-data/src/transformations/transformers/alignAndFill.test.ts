@@ -8,6 +8,7 @@ import { transformDataFrame } from '../transformDataFrame';
 
 import { alignAndFillTransformer, AlignAndFillOptions } from './alignAndFill';
 import { calculateFieldTransformer } from './calculateField';
+import { filterByValueTransformer } from './filterByValue';
 import { DataTransformerID } from './ids';
 import { reduceTransformer } from './reduce';
 
@@ -30,7 +31,14 @@ function run(data: DataFrame[], ...transforms: DataTransformerConfig[]) {
   return firstValueFrom(transformDataFrame(transforms, data));
 }
 
-beforeAll(() => mockTransformationsRegistry([alignAndFillTransformer, calculateFieldTransformer, reduceTransformer]));
+beforeAll(() =>
+  mockTransformationsRegistry([
+    alignAndFillTransformer,
+    calculateFieldTransformer,
+    filterByValueTransformer,
+    reduceTransformer,
+  ])
+);
 
 describe('Align and fill time series', () => {
   it('uses elapsed time for consecutive gaps and does not extrapolate', async () => {
@@ -47,6 +55,55 @@ describe('Align and fill time series', () => {
     const a = series('A', [0, 1000, 300000, 301000, 601000], [0, null, 300, NaN, 601]);
     const [result] = await run([a], align());
     expect(result.fields[1].values).toEqual([0, 1, 300, null, 601]);
+  });
+
+  it('interpolates through the age limit without extending it from a filled value', async () => {
+    const a = series('A', [0, 600000], [10, 30]);
+    const [result] = await run([a], align({ alignment: 'fixed', interval: '1m', maxPreviousSampleAge: '5m' }));
+
+    expect(result.fields[1].values).toEqual([10, 12, 14, 16, 18, 20, null, null, null, null, 30]);
+  });
+
+  it('uses the age instead of the gap and requires a measurement on each side', async () => {
+    const a = series('A', [1000, 9000, 13000], [8, 0, 12]);
+    const b = series('B', [0, 3000, 3001, 10000, 14000], [1, 2, 3, 4, 5]);
+    const [result] = await run([a, b], align({ maxGap: '1s', maxPreviousSampleAge: '2s' }));
+
+    expect(result.fields[1].values).toEqual([null, 8, 6, null, 0, 3, 12, null]);
+  });
+
+  it('uses measurements outside the selected range without including them in the mean', async () => {
+    const a = series('A', [0, 10000], [10, 30]);
+    const [result] = await run(
+      [a],
+      align({ alignment: 'fixed', interval: '1s', maxPreviousSampleAge: '2s' }),
+      {
+        id: DataTransformerID.filterByValue,
+        options: {
+          type: 'include',
+          match: 'all',
+          filters: [
+            { fieldName: 'Time', config: { id: 'greaterOrEqual', options: { value: 1000 } } },
+            { fieldName: 'Time', config: { id: 'lower', options: { value: 10000 } } },
+          ],
+        },
+      },
+      { id: DataTransformerID.reduce, options: { reducers: ['mean'] } }
+    );
+
+    expect(result.fields[1].values).toEqual([13]);
+  });
+
+  it('rejects an invalid previous sample age for linear interpolation', async () => {
+    await expect(run([series('A', [0, 1000], [1, 2])], align({ maxPreviousSampleAge: '0s' }))).rejects.toThrow(
+      /positive duration/
+    );
+  });
+
+  it.each(['previous', 'next', 'zero'] as const)('keeps the maximum gap for %s fill', async (method) => {
+    const a = series('A', [0, 2000, 4000], [10, null, 30]);
+    const [result] = await run([a], align({ method, maxGap: '1s', maxPreviousSampleAge: '5s' }));
+    expect(result.fields[1].values).toEqual([10, null, 30]);
   });
 
   it.each([
