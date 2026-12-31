@@ -6,8 +6,8 @@ import { AlignAndFillOptions } from '@grafana/data';
 
 import { AlignAndFillTransformerEditor } from './AlignAndFillTransformerEditor';
 
-function Editor() {
-  const [options, setOptions] = useState<AlignAndFillOptions>({});
+function Editor({ initial = {} }: { initial?: AlignAndFillOptions }) {
+  const [options, setOptions] = useState<AlignAndFillOptions>(initial);
   return (
     <>
       <AlignAndFillTransformerEditor input={[]} options={options} onChange={setOptions} />
@@ -22,6 +22,38 @@ it('defaults to observed timestamps and linear interpolation over at most five m
   expect(screen.getByRole('radio', { name: 'Linear' })).toBeChecked();
   expect(screen.getByRole('textbox', { name: 'Maximum gap' })).toHaveValue('5m');
   expect(screen.queryByRole('textbox', { name: 'Interval' })).not.toBeInTheDocument();
+});
+
+it('can switch an existing gap limit to a sample age and back', async () => {
+  const user = userEvent.setup();
+  render(<Editor initial={{ maxGap: '2m' }} />);
+  await user.click(screen.getByRole('radio', { name: 'Previous sample age' }));
+  const age = screen.getByRole('textbox', { name: 'Maximum age' });
+  expect(age).toHaveValue('2m');
+  await user.clear(age);
+  await user.type(age, '30s');
+  expect(screen.getByRole('status')).toHaveTextContent('"maxPreviousSampleAge":"30s"');
+
+  await user.click(screen.getByRole('radio', { name: 'Gap length' }));
+  expect(screen.getByRole('textbox', { name: 'Maximum gap' })).toHaveValue('2m');
+  expect(screen.getByRole('status')).not.toHaveTextContent('maxPreviousSampleAge');
+});
+
+it('shows a saved age only for linear interpolation and discards an invalid draft when switching methods', async () => {
+  const user = userEvent.setup();
+  render(<Editor initial={{ maxPreviousSampleAge: '1m' }} />);
+  expect(screen.getByRole('radio', { name: 'Previous sample age' })).toBeChecked();
+  const age = screen.getByRole('textbox', { name: 'Maximum age' });
+  await user.clear(age);
+  await user.type(age, '0s');
+  expect(screen.getByText(/Enter a positive duration/)).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('"maxPreviousSampleAge":"1m"');
+
+  await user.click(screen.getByRole('radio', { name: 'Previous' }));
+  expect(screen.queryByRole('radio', { name: 'Previous sample age' })).not.toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Maximum gap' })).toHaveValue('5m');
+  await user.click(screen.getByRole('radio', { name: 'Linear' }));
+  expect(screen.getByRole('textbox', { name: 'Maximum age' })).toHaveValue('1m');
 });
 
 it('retains the selected fill method and interval when the alignment changes', async () => {

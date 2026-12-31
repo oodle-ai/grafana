@@ -11,14 +11,16 @@ export interface AlignAndFillOptions {
   interval?: string;
   method?: 'linear' | 'previous' | 'next' | 'zero';
   maxGap?: string;
+  /** For linear fill, limit the age of the previous measurement instead of the full gap. */
+  maxPreviousSampleAge?: string;
 }
 
-const defaults: Required<AlignAndFillOptions> = {
+const defaults = {
   alignment: 'observed',
   interval: '1m',
   method: 'linear',
   maxGap: '5m',
-};
+} satisfies AlignAndFillOptions;
 
 // Sparse series can have disjoint timestamps. Bound the output before allocating the aligned fields.
 const MAX_CELLS = 2_000_000;
@@ -42,7 +44,8 @@ function fill(
   values: Array<number | null>,
   times: number[],
   method: Required<AlignAndFillOptions>['method'],
-  maxGap: number
+  limit: number,
+  byAge: boolean
 ) {
   // Only real observations can bound a gap. Reusing a filled value would extend the limit indefinitely.
   let left = -1;
@@ -52,15 +55,20 @@ function fill(
     }
     for (let i = left + 1; i < right; i++) {
       if (method === 'previous') {
-        if (left >= 0 && times[i] - times[left] <= maxGap) {
+        if (left >= 0 && times[i] - times[left] <= limit) {
           values[i] = values[left];
         }
       } else if (method === 'next') {
-        if (right < times.length && times[right] - times[i] <= maxGap) {
+        if (right < times.length && times[right] - times[i] <= limit) {
           values[i] = values[right];
         }
-      } else if (left >= 0 && right < times.length && times[right] - times[left] <= maxGap) {
-        const ratio = (times[i] - times[left]) / (times[right] - times[left]);
+      } else if (left >= 0 && right < times.length) {
+        const gap = times[right] - times[left];
+        const age = times[i] - times[left];
+        if ((byAge ? age : gap) > limit) {
+          break;
+        }
+        const ratio = age / gap;
         values[i] = method === 'zero' ? 0 : values[left]! + ratio * (values[right]! - values[left]!);
       }
     }
@@ -69,7 +77,9 @@ function fill(
 }
 
 function alignAndFill(data: DataFrame[], options: AlignAndFillOptions): DataFrame[] {
-  const maxGap = duration(options.maxGap ?? defaults.maxGap);
+  const method = options.method ?? defaults.method;
+  const maxAge = method === 'linear' ? options.maxPreviousSampleAge : undefined;
+  const limit = duration(maxAge ?? options.maxGap ?? defaults.maxGap);
   const interval = options.alignment === 'fixed' ? duration(options.interval ?? defaults.interval) : undefined;
   const clocks = new Map<DataFrame, Field<number>>();
   let columns = 0;
@@ -142,7 +152,7 @@ function alignAndFill(data: DataFrame[], options: AlignAndFillOptions): DataFram
           }
         }
       }
-      fill(values, times, options.method ?? defaults.method, maxGap);
+      fill(values, times, method, limit, maxAge !== undefined);
       return { ...field, values, state: undefined };
     });
     return { ...frame, fields, length: times.length };

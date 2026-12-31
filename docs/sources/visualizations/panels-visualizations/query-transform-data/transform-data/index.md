@@ -223,17 +223,25 @@ For a long table, first use **Prepare time series** to separate the series.
 - **Observed timestamps** uses all timestamps in the selected series.
 - **Fixed interval** also adds timestamps at a regular interval from the first sample to the last. It keeps measurements between these timestamps.
 
-Set **Maximum gap** to a positive duration such as `30s` or `5m` (the default).
-Choose a **Fill method**:
+Choose a **Fill method** and set a positive duration, such as `30s` or `5m` (the default).
 
 - **Linear** estimates a value from the elapsed time between two measurements.
-- **Zero** inserts zero between two measurements.
+- **Zero** inserts zero only if the time between the two measurements does not exceed **Maximum gap**.
 - **Previous** carries a measurement forward for at most the maximum gap.
 - **Next** carries a measurement backward for at most the maximum gap.
 
-Linear and Zero leave a gap empty if either measurement is absent or the time between them exceeds the maximum gap.
-For example, if one series reports 10 at 12:00 and 30 at 12:02, and another reports at 12:01, Linear inserts 20 at 12:01.
-With a maximum gap of one minute, the value remains empty.
+For **Linear**, use **Limit by** to select one of two rules:
+
+- **Gap length** (default): Fill the entire gap only if the time between measurements does not exceed **Maximum gap**.
+- **Previous sample age**: Fill timestamps up to **Maximum age** after the previous measurement, even if the next measurement is farther away.
+
+Both rules require a measurement on each side of the gap.
+If your query returns extra measurements outside the selected time range, apply **Filter data by values** after this transformation and before **Reduce**.
+This lets Grafana use the extra measurements for interpolation without including them in the result.
+
+For example, a series reports 10 at 12:00 and 30 at 12:10. The timeline has one timestamp per minute.
+With a maximum gap of `5m`, Grafana leaves all nine missing values empty.
+With a maximum age of `5m`, Grafana fills 12:01 through 12:05 with 12, 14, 16, 18, and 20. It leaves 12:06 through 12:09 empty.
 
 To prevent excessive memory use, the transformation limits the output to two million numeric values, including empty cells.
 

@@ -52,14 +52,22 @@ function DurationField({ label, value, onChange }: DurationFieldProps) {
 }
 
 export function AlignAndFillTransformerEditor({ options, onChange }: TransformerUIProps<AlignAndFillOptions>) {
-  const { alignment, method, maxGap, interval } = { ...transform.defaultOptions, ...options };
+  const { alignment, method, maxGap, maxPreviousSampleAge, interval } = { ...transform.defaultOptions, ...options };
   const alignmentLabel = t('transformers.align-and-fill.alignment', 'Alignment');
   const methodLabel = t('transformers.align-and-fill.method', 'Fill method');
+  const limitLabel = t('transformers.align-and-fill.limit-by', 'Limit by');
+  const byAge = method === 'linear' && maxPreviousSampleAge !== undefined;
+  const limitKey = byAge ? 'maxPreviousSampleAge' : 'maxGap';
   const hints = {
-    linear: t(
-      'transformers.align-and-fill.linear-hint',
-      'Interpolate between measurements only if their time difference does not exceed the maximum gap.'
-    ),
+    linear: byAge
+      ? t(
+          'transformers.align-and-fill.age-hint',
+          'Interpolate up to the maximum age after each measurement. A later measurement is still required.'
+        )
+      : t(
+          'transformers.align-and-fill.linear-hint',
+          'Interpolate between measurements only if their time difference does not exceed the maximum gap.'
+        ),
     previous: t(
       'transformers.align-and-fill.previous-hint',
       'Carry each measurement forward for up to the maximum gap.'
@@ -103,10 +111,30 @@ export function AlignAndFillTransformerEditor({ options, onChange }: Transformer
             onChange={(method) => onChange({ ...options, method })}
           />
         </InlineField>
+      </InlineFieldRow>
+      <InlineFieldRow>
+        {method === 'linear' && (
+          <InlineField label={limitLabel} labelWidth={14}>
+            <RadioButtonGroup<'gap' | 'age'>
+              aria-label={limitLabel}
+              options={[
+                { label: t('transformers.align-and-fill.gap-length', 'Gap length'), value: 'gap' },
+                { label: t('transformers.align-and-fill.previous-sample-age', 'Previous sample age'), value: 'age' },
+              ]}
+              value={byAge ? 'age' : 'gap'}
+              onChange={(limit) => onChange({ ...options, maxPreviousSampleAge: limit === 'age' ? maxGap : undefined })}
+            />
+          </InlineField>
+        )}
         <DurationField
-          label={t('transformers.align-and-fill.max-gap', 'Maximum gap')}
-          value={maxGap}
-          onChange={(maxGap) => onChange({ ...options, maxGap })}
+          key={limitKey}
+          label={
+            byAge
+              ? t('transformers.align-and-fill.max-age', 'Maximum age')
+              : t('transformers.align-and-fill.max-gap', 'Maximum gap')
+          }
+          value={byAge ? maxPreviousSampleAge : maxGap}
+          onChange={(value) => onChange({ ...options, [limitKey]: value })}
         />
       </InlineFieldRow>
       <Text color="secondary" variant="bodySmall">
